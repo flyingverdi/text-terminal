@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -93,7 +94,12 @@ fun LauncherScreen(
         )
 
         val accentSlots = remember(apps) { LetterAccent.groupSlots(apps.map { it.label }, RowAccents.size) }
+        // Back to the top whenever the filter changes, including after a
+        // command clears the prompt.
+        val listState = rememberLazyListState()
+        LaunchedEffect(filter) { listState.scrollToItem(0) }
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()

@@ -330,7 +330,7 @@ class CommandRunnerTest {
     fun helpPrintsEveryLineAndFitsTheScreen() {
         val r = runner.run("help", apps)
         assertEquals(listOf("> help") + CommandRunner.HELP, texts(r))
-        CommandRunner.HELP.forEach { assertTrue(it.length <= 34, "too wide: $it") }
+        CommandRunner.HELP.forEach { assertTrue(it.length <= 22, "too wide: $it") }
     }
 
     @Test

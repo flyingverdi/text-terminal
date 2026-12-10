@@ -281,21 +281,21 @@ class CommandRunner(private val actions: LauncherActions) {
     private fun error(text: String) = OutputLine(text, OutputLine.Kind.ERROR)
 
     companion object {
-        /** Kept under 34 characters so each line fits the Jelly Star's screen. */
+        /** Kept to 22 characters so each line fits the Jelly Star's screen. */
         val HELP = listOf(
-            "<text>      filter; enter opens",
-            "open <app>  open an app",
-            "rm <app>    uninstall an app",
-            "info <app>  app info page",
+            "<text>     search+enter",
+            "open <app> open app",
+            "rm <app>   uninstall",
+            "info <app> app info",
             "flashlight [on|off]",
-            "volume [0-100]",
+            "volume     [0-100]",
             "brightness [0-100]",
-            "silence [on|off]",
-            "vibrate [on|off]",
-            "leds [settings]  rear LEDs",
-            "settings    android settings",
-            "clear       clear output",
-            "help        this help",
+            "silence    [on|off]",
+            "vibrate    [on|off]",
+            "leds       [settings]",
+            "settings   android",
+            "clear      clear log",
+            "help       this list",
         )
     }
 }
