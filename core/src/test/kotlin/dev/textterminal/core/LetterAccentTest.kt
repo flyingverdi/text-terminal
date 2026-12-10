@@ -2,35 +2,39 @@ package dev.textterminal.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
 class LetterAccentTest {
+    private fun slots(vararg labels: String, n: Int = 6) = LetterAccent.groupSlots(labels.toList(), n)
+
     @Test
-    fun sameFirstLetterSharesASlot() {
-        assertEquals(LetterAccent.slot("Camera", 5), LetterAccent.slot("calculator", 5))
+    fun appsWithTheSameFirstLetterShareASlot() {
+        assertEquals(listOf(0, 0, 1), slots("Calculator", "camera", "Drive"))
     }
 
     @Test
-    fun neighbouringLettersDiffer() {
-        assertNotEquals(LetterAccent.slot("Bank", 5), LetterAccent.slot("Camera", 5))
+    fun slotsStepInOrderEvenWhenLettersAreSkipped() {
+        assertEquals(listOf(0, 1, 2, 3), slots("Alarm", "Bank", "Gallery", "Zoom"))
     }
 
     @Test
-    fun slotsWrapAround() {
-        assertEquals(0, LetterAccent.slot("Apple", 5))
-        assertEquals(0, LetterAccent.slot("Files", 5))
+    fun slotsWrapAroundAfterTheLastColour() {
+        assertEquals(listOf(0, 1, 2, 0, 1), slots("A", "B", "C", "D", "E", n = 3))
     }
 
     @Test
-    fun accentedLettersUseTheirBaseLetter() {
-        assertEquals(LetterAccent.slot("Arzte", 5), LetterAccent.slot("Ärzte", 5))
+    fun accentedLettersGroupWithTheirBaseLetter() {
+        assertEquals(listOf(0, 0), slots("Alarm", "Ärzte"))
     }
 
     @Test
-    fun digitsAndBlankLabelsUseSlotZero() {
-        assertEquals(0, LetterAccent.slot("1Password", 5))
-        assertEquals(0, LetterAccent.slot("", 5))
+    fun digitsAndSymbolsFormOneGroup() {
+        assertEquals(listOf(0, 0, 1), slots("1Password", "#Tag", "Maps"))
+    }
+
+    @Test
+    fun emptyListGivesNoSlots() {
+        assertEquals(emptyList(), slots())
     }
 }
 

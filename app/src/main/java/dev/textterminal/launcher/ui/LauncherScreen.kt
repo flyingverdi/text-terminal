@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -86,14 +86,15 @@ fun LauncherScreen(
             modifier = Modifier.padding(bottom = 6.dp).testTag(Tags.COUNT),
         )
 
+        val accentSlots = remember(apps) { LetterAccent.groupSlots(apps.map { it.label }, RowAccents.size) }
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag(Tags.APP_LIST),
         ) {
-            items(apps, key = { it.key }) { app ->
-                AppRow(app, query, onLaunch, onLongPress)
+            itemsIndexed(apps, key = { _, app -> app.key }) { i, app ->
+                AppRow(app, RowAccents[accentSlots[i]], query, onLaunch, onLongPress)
             }
         }
 
@@ -107,13 +108,14 @@ fun LauncherScreen(
     }
 }
 
-/** Accent colours for the row markers, picked by each app's first letter. */
-private val RowAccents = listOf(Gotham.green, Gotham.cyan, Gotham.orange, Gotham.magenta)
+/** Accent colours for the row markers, stepped through in order, one per letter group. */
+private val RowAccents = listOf(Gotham.red, Gotham.orange, Gotham.yellow, Gotham.green, Gotham.cyan, Gotham.magenta)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppRow(
     app: AppEntry,
+    accent: Color,
     query: String,
     onLaunch: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
@@ -125,7 +127,7 @@ private fun AppRow(
             .padding(vertical = 6.dp)
             .testTag(Tags.app(app)),
     ) {
-        Text("> ", style = TerminalText, color = RowAccents[LetterAccent.slot(app.label, RowAccents.size)])
+        Text("> ", style = TerminalText, color = accent)
         Text(highlightMatch(app.label, query), style = TerminalText)
     }
 }
