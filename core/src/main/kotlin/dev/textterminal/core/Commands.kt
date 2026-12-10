@@ -58,6 +58,15 @@ interface LauncherActions {
 
     /** Snoozes the alarm that is ringing now. */
     fun snoozeAlarm(): Boolean
+
+    /** The latest weather, or null if there is none yet. */
+    fun currentWeather(): Weather? = null
+
+    /** Why there is no weather (e.g. location not allowed), or null. */
+    fun weatherProblem(): String? = null
+
+    /** Fetches fresh weather now; it shows up under the clock when it arrives. */
+    fun refreshWeather() {}
 }
 
 enum class StopwatchAction { START, STOP, LAP, RESET }
@@ -107,6 +116,9 @@ sealed interface Command {
 
     data class Alarm(val action: AlarmAction) : Command
 
+    /** `weather` prints details; `weather refresh` fetches now. */
+    data class WeatherCmd(val refresh: Boolean) : Command
+
     /** A known command used wrongly, such as `volume loud`. */
     data class Usage(val message: String) : Command
     data object Clear : Command
@@ -136,6 +148,13 @@ object CommandParser {
         if (rest.isEmpty()) noArg[word]?.let { return it }
         if (word == "timer") return parseTimer(rest)
         if (word == "alarm" || word == "alarms") return AlarmParser.parse(rest)
+        if (word == "weather" || word == "wx") {
+            return when (rest.lowercase()) {
+                "" -> Command.WeatherCmd(refresh = false)
+                "refresh", "update", "now" -> Command.WeatherCmd(refresh = true)
+                else -> Command.Usage("usage: weather [refresh]")
+            }
+        }
         parseDevice(word, rest.lowercase())?.let { return it }
         return Command.Search(text)
     }
@@ -325,6 +344,18 @@ class CommandRunner(
                 else -> Result(listOf(echo, error("timer: no clock app")))
             }
             is Command.Alarm -> Result(listOf(echo) + runAlarm(c.action))
+            is Command.WeatherCmd -> if (c.refresh) {
+                actions.refreshWeather()
+                Result(listOf(echo, info("weather: updating")))
+            } else {
+                val w = actions.currentWeather()
+                val problem = actions.weatherProblem()
+                when {
+                    w != null -> Result(listOf(echo) + WeatherFormat.details(w).map(::info) + listOfNotNull(problem?.let(::error)))
+                    problem != null -> Result(listOf(echo, error(problem)))
+                    else -> Result(listOf(echo, info("weather: loading")))
+                }
+            }
             is Command.StopwatchCmd -> Result(listOf(echo) + runStopwatch(c.action))
             is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
@@ -435,6 +466,7 @@ class CommandRunner(
             "vibrate    [on|off]",
             "timer      5m [label]",
             "alarm      alarm help",
+            "weather    [refresh]",
             "sw         stopwatch",
             "leds       [settings]",
             "settings   android",

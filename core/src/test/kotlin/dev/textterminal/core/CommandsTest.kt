@@ -60,6 +60,12 @@ private class FakeActions : LauncherActions {
     override fun showAlarms(): Boolean { if (hasClock) calls += "show alarms"; return hasClock }
     override fun dismissAlarm(target: AlarmTarget): Boolean { if (hasClock) calls += "off $target"; return hasClock }
     override fun snoozeAlarm(): Boolean { if (hasClock) calls += "snooze"; return hasClock }
+
+    var weather: Weather? = null
+    var weatherProblem: String? = null
+    override fun currentWeather() = weather
+    override fun weatherProblem() = weatherProblem
+    override fun refreshWeather() { calls += "refresh weather" }
 }
 
 private fun app(label: String, removable: Boolean = true) = AppEntry(label, "pkg.$label", "Main", removable)
@@ -446,6 +452,20 @@ class CommandRunnerTest {
     fun alarmWithoutAClockApp() {
         actions.hasClock = false
         assertEquals("alarm: no clock app", texts(runner.run("alarm 7am", apps)).last())
+    }
+
+    @Test
+    fun weatherCommand() {
+        assertEquals("weather: loading", texts(runner.run("weather", apps)).last())
+        actions.weatherProblem = "weather: allow location"
+        assertEquals("weather: allow location", texts(runner.run("weather", apps)).last())
+        actions.weatherProblem = null
+        actions.weather = Weather(34.0, 62, 2, true, 8.0, 45.0, 40, 0.02, PrecipType.RAIN, Units.IMPERIAL, java.time.LocalDateTime.of(2026, 12, 9, 23, 5))
+        val r = runner.run("weather", apps)
+        assertEquals("now      34°F", texts(r)[1])
+        runner.run("weather refresh", apps)
+        assertEquals(listOf("refresh weather"), actions.calls)
+        assertEquals("usage: weather [refresh]", texts(runner.run("weather tomorrow", apps)).last())
     }
 
     @Test

@@ -2,13 +2,14 @@ package dev.textterminal.launcher.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,6 +46,12 @@ import dev.textterminal.core.AppEntry
 import dev.textterminal.core.ClockFormatter
 import dev.textterminal.core.CommandParser
 import dev.textterminal.core.OutputLine
+import dev.textterminal.core.PrecipType
+import dev.textterminal.core.Sky
+import dev.textterminal.core.Weather
+import dev.textterminal.core.WeatherCodes
+import dev.textterminal.core.WeatherFormat
+import dev.textterminal.launcher.LauncherViewModel
 import dev.textterminal.core.LetterAccent
 import dev.textterminal.core.matchRange
 import java.time.LocalDateTime
@@ -58,6 +65,7 @@ object Tags {
     const val COUNT = "count"
     const val OUTPUT = "output"
     const val STOPWATCH = "stopwatch"
+    const val WEATHER = "weather"
     fun app(app: AppEntry) = "app:${app.key}"
 }
 
@@ -71,6 +79,8 @@ fun LauncherScreen(
     output: List<OutputLine>,
     now: LocalDateTime,
     stopwatchLine: String? = null,
+    weather: LauncherViewModel.WeatherUi = LauncherViewModel.WeatherUi(),
+    onWeatherTap: () -> Unit = {},
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onAppTap: (AppEntry) -> Unit,
@@ -90,6 +100,7 @@ fun LauncherScreen(
             style = TerminalText,
             modifier = Modifier.testTag(Tags.CLOCK),
         )
+        WeatherLines(weather, onWeatherTap)
         if (stopwatchLine != null) {
             Text(stopwatchLine, style = TerminalText, color = Gotham.green, modifier = Modifier.testTag(Tags.STOPWATCH))
         }
@@ -154,18 +165,19 @@ private fun AppRow(
 }
 
 /**
- * Results of commands, printed between the list and the prompt. It shares the
- * space with the app list, up to half of it, and keeps the newest line in view.
+ * Results of commands, printed between the list and the prompt. It is at most
+ * about eight lines tall, scrolls, and keeps the newest line in view; the app
+ * list gets all the rest of the space.
  */
 @Composable
-private fun ColumnScope.OutputLog(lines: List<OutputLine>) {
+private fun OutputLog(lines: List<OutputLine>) {
     if (lines.isEmpty()) return
     val state = rememberLazyListState()
     LaunchedEffect(lines) { state.scrollToItem(lines.lastIndex) }
     LazyColumn(
         state = state,
         modifier = Modifier
-            .weight(1f, fill = false)
+            .heightIn(max = OUTPUT_MAX_HEIGHT)
             .fillMaxWidth()
             .padding(top = 4.dp)
             .testTag(Tags.OUTPUT),
@@ -184,6 +196,63 @@ private fun ColumnScope.OutputLog(lines: List<OutputLine>) {
         }
     }
 }
+
+/**
+ * Two short weather lines under the clock, or one dim line saying why there is
+ * no weather (tap it, e.g. to allow location). Nothing when weather is off.
+ */
+@Composable
+private fun WeatherLines(ui: LauncherViewModel.WeatherUi, onTap: () -> Unit) {
+    if (!ui.enabled) return
+    val w = ui.weather
+    Column(Modifier.clickable(onClick = onTap).testTag(Tags.WEATHER)) {
+        if (w != null) {
+            Text(weatherLine1(w), style = TerminalText, softWrap = false, maxLines = 1)
+            Text(weatherLine2(w), style = TerminalText, softWrap = false, maxLines = 1)
+        }
+        val problem = ui.problem ?: if (w == null) "weather: loading" else null
+        if (problem != null) {
+            Text(problem, style = TerminalText, color = Gotham.comment, softWrap = false, maxLines = 1)
+        }
+    }
+}
+
+private fun skyColor(sky: Sky) = when (sky) {
+    Sky.CLEAR -> Gotham.yellow
+    Sky.CLOUDY -> Gotham.foregroundDim
+    Sky.FOG -> Gotham.comment
+    Sky.RAIN -> Gotham.cyan
+    Sky.SNOW -> Gotham.foregroundBright
+    Sky.STORM -> Gotham.orange
+}
+
+/** Same text as [WeatherFormat.line1], coloured piece by piece. */
+private fun weatherLine1(w: Weather): AnnotatedString = buildAnnotatedString {
+    val text = WeatherFormat.line1(w)
+    append(text)
+    val symbolEnd = text.indexOf(' ')
+    addStyle(SpanStyle(color = skyColor(WeatherCodes.sky(w.code))), 0, symbolEnd)
+    val tempEnd = text.indexOf(' ', symbolEnd + 1)
+    addStyle(SpanStyle(color = Gotham.yellow), symbolEnd + 1, tempEnd)
+    val rh = text.lastIndexOf(" rh")
+    addStyle(SpanStyle(color = Gotham.foreground), tempEnd + 1, rh)
+    addStyle(SpanStyle(color = Gotham.comment), rh + 1, text.length)
+}
+
+/** Same text as [WeatherFormat.line2], coloured piece by piece. */
+private fun weatherLine2(w: Weather): AnnotatedString = buildAnnotatedString {
+    val text = WeatherFormat.line2(w)
+    append(text)
+    val symbolEnd = text.indexOf(' ')
+    addStyle(SpanStyle(color = if (w.precipType == PrecipType.SNOW) Gotham.foregroundBright else Gotham.cyan), 0, symbolEnd)
+    val speedStart = text.lastIndexOf(' ', text.lastIndexOf(' ') - 1) + 1
+    addStyle(SpanStyle(color = Gotham.foregroundDim), symbolEnd + 1, speedStart)
+    addStyle(SpanStyle(color = Gotham.green), speedStart, text.length)
+}
+
+// A weight with fill = false would reserve space it doesn't use, leaving an
+// empty band when the keyboard closes, so the log gets a plain height cap.
+private val OUTPUT_MAX_HEIGHT = 168.dp
 
 /** `[11:07 PM] 12/09/2026` with dim brackets, cyan time and magenta date. */
 private fun clockLine(now: LocalDateTime): AnnotatedString = buildAnnotatedString {

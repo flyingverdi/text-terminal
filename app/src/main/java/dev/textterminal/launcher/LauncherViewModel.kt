@@ -8,7 +8,11 @@ import dev.textterminal.core.AppSorter
 import dev.textterminal.core.CommandParser
 import dev.textterminal.core.CommandRunner
 import dev.textterminal.core.OutputLine
+import dev.textterminal.core.LauncherActions
 import dev.textterminal.core.Stopwatch
+import dev.textterminal.core.Weather
+import java.time.LocalDateTime
+import kotlinx.coroutines.Job
 import android.os.SystemClock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -26,9 +30,26 @@ class LauncherViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Monotonic milliseconds; Android's elapsedRealtime keeps counting in deep sleep. */
     private val clock: () -> Long = { SystemClock.elapsedRealtime() },
+    /** Null turns the weather lines off. */
+    private val weatherSource: WeatherSource? = null,
+    private val wallClock: () -> LocalDateTime = { LocalDateTime.now() },
 ) : ViewModel() {
     private val allApps = MutableStateFlow<List<AppEntry>>(emptyList())
-    private val runner = CommandRunner(source, clock).apply { stopwatch = source.loadStopwatch() }
+
+    /** Weather shown under the clock. [problem] is a short line such as "weather: offline". */
+    data class WeatherUi(val weather: Weather? = null, val problem: String? = null, val enabled: Boolean = false)
+
+    private val _weather = MutableStateFlow(WeatherUi(weatherSource?.cached(), enabled = weatherSource != null))
+    val weather: StateFlow<WeatherUi> = _weather.asStateFlow()
+    private var weatherJob: Job? = null
+
+    // The command runner sees the view model's weather; everything else goes to the app source.
+    private val actions = object : LauncherActions by source {
+        override fun currentWeather() = _weather.value.weather
+        override fun weatherProblem() = _weather.value.problem
+        override fun refreshWeather() = this@LauncherViewModel.refreshWeather(force = true)
+    }
+    private val runner = CommandRunner(actions, clock).apply { stopwatch = source.loadStopwatch() }
 
     private val _stopwatch = MutableStateFlow(runner.stopwatch)
 
@@ -57,6 +78,29 @@ class LauncherViewModel(
     fun refresh() {
         viewModelScope.launch {
             allApps.value = withContext(io) { AppSorter.sort(source.load()) }
+        }
+    }
+
+    /**
+     * Fetches weather if the last one is older than [WEATHER_MAX_AGE_MINUTES],
+     * or now when [force] is set. Called when the home screen becomes visible
+     * and every half hour while it stays visible; never in the background.
+     */
+    fun refreshWeather(force: Boolean = false) {
+        val source = weatherSource ?: return
+        if (!source.hasLocationPermission()) {
+            _weather.value = _weather.value.copy(problem = NEEDS_LOCATION)
+            return
+        }
+        val last = _weather.value.weather?.updated
+        val fresh = last != null && last.plusMinutes(WEATHER_MAX_AGE_MINUTES).isAfter(wallClock())
+        if ((fresh && !force) || weatherJob?.isActive == true) return
+        weatherJob = viewModelScope.launch {
+            _weather.value = try {
+                _weather.value.copy(weather = source.fetch(), problem = null)
+            } catch (e: WeatherException) {
+                _weather.value.copy(problem = e.message)
+            }
         }
     }
 
@@ -92,7 +136,12 @@ class LauncherViewModel(
     }
 
     companion object {
+        const val WEATHER_MAX_AGE_MINUTES = 30L
+
+        /** Shown under the clock until location is allowed; tapping it asks. Fits the screen. */
+        const val NEEDS_LOCATION = "weather: tap to allow"
+
         /** Enough for the help text plus its echo line. */
-        const val MAX_OUTPUT_LINES = 17
+        const val MAX_OUTPUT_LINES = 20
     }
 }
