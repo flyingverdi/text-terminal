@@ -1,2 +1,50 @@
 # text-terminal
-Personal Jelly Star app launcher
+
+A terminal-style, text-only home screen for Android 16 on the Unihertz Jelly Star.
+Apps are listed alphabetically as text, using the [Gotham](https://terminalcolors.com/themes/gotham/default/) colour scheme.
+
+```
+[11:07 PM] 12/09/2026
+# 42 apps
+> Calculator
+> Camera
+> Clock
+> cam_
+```
+
+## What works now
+
+- Alphabetical app list (locale-aware, case-insensitive), updated live when apps are installed or removed.
+- Tap to open an app, long-press for its App info page.
+- Type at the `>` prompt (blinking block cursor) to filter; Enter opens the top match. Pressing Home clears the prompt.
+- 12-hour clock with AM/PM and mm/dd/yyyy date.
+
+## Power use
+
+- The clock listens to the system's once-a-minute tick, and only while the home screen is visible.
+- The app list is reloaded only when the system reports a package change. Nothing polls.
+
+## Layout
+
+- `core/` is plain Kotlin with no Android code: sorting, filtering, clock formatting and the palette. Its unit tests run in seconds on any machine.
+- `app/` is the Android launcher (Jetpack Compose). `LauncherScreen` is stateless so UI tests can drive it with fake apps.
+
+## Tests
+
+```
+./gradlew test                      # core unit tests
+./gradlew lintDebug assembleDebug   # lint and build the APK
+./gradlew connectedDebugAndroidTest # UI tests, needs a device or emulator
+```
+
+CI runs all three on every push and pull request.
+
+## Install on the phone
+
+Build with `./gradlew assembleDebug`, install `app/build/outputs/apk/debug/app-debug.apk`,
+then press Home and choose **text-terminal** as the default home app.
+
+## Planned
+
+- Weather line (slow refresh to save battery)
+- Side apps: FM radio tuner, IR remote, radio/signal info, "hack button"
