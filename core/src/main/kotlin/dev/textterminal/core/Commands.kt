@@ -34,6 +34,15 @@ interface LauncherActions {
 
     /** Opens the phone's own LED settings screen. False if there is none. */
     fun openLedSettings(): Boolean
+
+    /**
+     * Starts a countdown in the phone's Clock app, which rings even if the
+     * launcher is closed. False if no clock app handles timers.
+     */
+    fun startTimer(seconds: Int, label: String?): Boolean
+
+    /** Opens the Clock app's timers. False if there is none. */
+    fun showTimers(): Boolean
 }
 
 enum class RingerMode { NORMAL, VIBRATE, SILENT }
@@ -73,6 +82,9 @@ sealed interface Command {
     /** `leds` shows the rear LED settings; `leds settings` opens the LED app. */
     data class Leds(val open: Boolean) : Command
 
+    /** `timer` shows timers; `timer 5m tea` starts one. */
+    data class Timer(val seconds: Int?, val label: String?) : Command
+
     /** A known command used wrongly, such as `volume loud`. */
     data class Usage(val message: String) : Command
     data object Clear : Command
@@ -100,6 +112,7 @@ object CommandParser {
         val rest = text.substringAfter(' ', missingDelimiterValue = "").trim()
         verbs[word]?.let { return Command.OnApp(it, rest) }
         if (rest.isEmpty()) noArg[word]?.let { return it }
+        if (word == "timer") return parseTimer(rest)
         parseDevice(word, rest.lowercase())?.let { return it }
         return Command.Search(text)
     }
@@ -132,6 +145,33 @@ object CommandParser {
             else -> Command.Usage("usage: leds [settings]")
         }
         else -> null
+    }
+
+    private const val TIMER_USAGE = "usage: timer 5m [label]"
+
+    /** `5m`, `90s`, `1h30m`, `1:30` (m:ss) or a bare number of minutes, then an optional label. */
+    private fun parseTimer(arg: String): Command {
+        if (arg.isEmpty()) return Command.Timer(null, null)
+        val time = arg.substringBefore(' ').lowercase()
+        val label = arg.substringAfter(' ', "").trim().ifEmpty { null }
+        val seconds = parseDuration(time) ?: return Command.Usage(TIMER_USAGE)
+        if (seconds !in 1..MAX_TIMER_SECONDS) return Command.Usage("timer: 1s to 24h")
+        return Command.Timer(seconds, label)
+    }
+
+    const val MAX_TIMER_SECONDS = 24 * 60 * 60
+
+    internal fun parseDuration(text: String): Int? {
+        text.toIntOrNull()?.let { return it * 60 }
+        Regex("""(\d+):(\d{2})""").matchEntire(text)?.let { m ->
+            return m.groupValues[1].toInt() * 60 + m.groupValues[2].toInt()
+        }
+        val parts = Regex("""(\d+)([hms])""").findAll(text).toList()
+        if (parts.isEmpty() || parts.joinToString("") { it.value } != text) return null
+        return parts.sumOf { m ->
+            val n = m.groupValues[1].toInt()
+            when (m.groupValues[2]) { "h" -> n * 3600; "m" -> n * 60; else -> n }
+        }
     }
 
     private fun percentCommand(word: String, arg: String, make: (Int?) -> Command): Command {
@@ -240,6 +280,13 @@ class CommandRunner(private val actions: LauncherActions) {
                     Result(listOf(echo) + status.map { (k, v) -> info("${k.padEnd(11)} $v") } + info("'leds settings' to change"))
                 }
             }
+            is Command.Timer -> when {
+                c.seconds == null ->
+                    if (actions.showTimers()) Result(listOf(echo)) else Result(listOf(echo, error("timer: no clock app")))
+                actions.startTimer(c.seconds, c.label) ->
+                    Result(listOf(echo, info("timer: ${formatDuration(c.seconds)}${c.label?.let { " ($it)" } ?: ""} started")))
+                else -> Result(listOf(echo, error("timer: no clock app")))
+            }
             is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
             Command.Help -> Result(listOf(echo) + HELP.map(::info))
@@ -292,10 +339,20 @@ class CommandRunner(private val actions: LauncherActions) {
             "brightness [0-100]",
             "silence    [on|off]",
             "vibrate    [on|off]",
+            "timer      5m [label]",
             "leds       [settings]",
             "settings   android",
             "clear      clear log",
             "help       this list",
         )
     }
+}
+
+/** `1h 30m`, `5m`, `1m 30s`, `45s`. */
+fun formatDuration(seconds: Int): String {
+    val h = seconds / 3600
+    val m = seconds % 3600 / 60
+    val s = seconds % 60
+    return listOfNotNull(h.takeIf { it > 0 }?.let { "${it}h" }, m.takeIf { it > 0 }?.let { "${it}m" }, s.takeIf { it > 0 }?.let { "${it}s" })
+        .joinToString(" ")
 }

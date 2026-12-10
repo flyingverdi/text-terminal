@@ -39,6 +39,8 @@ private class FakeAppSource(private val apps: List<AppEntry>) : AppSource {
     override fun setRinger(mode: RingerMode): Outcome { calls += "ringer $mode"; return Outcome.DONE }
     override fun ledStatus() = listOf("always on" to "off")
     override fun openLedSettings(): Boolean { calls += "led settings"; return true }
+    override fun startTimer(seconds: Int, label: String?): Boolean { calls += "timer $seconds"; return true }
+    override fun showTimers(): Boolean { calls += "show timers"; return true }
 }
 
 @RunWith(AndroidJUnit4::class)
@@ -160,12 +162,12 @@ class LauncherScreenTest {
     @Test
     fun phoneCommandsReachTheSource() {
         show()
-        listOf("flashlight on", "volume 40", "brightness 20", "vibrate on").forEach {
+        listOf("flashlight on", "volume 40", "brightness 20", "vibrate on", "timer 5m").forEach {
             type(it)
             enter()
         }
-        assertEquals(listOf("flashlight true", "volume 40", "brightness 20", "ringer VIBRATE"), source.calls)
-        rule.onNodeWithText("ringer: vibrate").assertIsDisplayed()
+        assertEquals(listOf("flashlight true", "volume 40", "brightness 20", "ringer VIBRATE", "timer 300"), source.calls)
+        rule.onNodeWithText("timer: 5m started").assertIsDisplayed()
     }
 
     @Test

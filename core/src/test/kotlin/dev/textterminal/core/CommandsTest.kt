@@ -43,6 +43,16 @@ private class FakeActions : LauncherActions {
         calls += "led settings"
         return leds != null
     }
+
+    var hasClock = true
+    override fun startTimer(seconds: Int, label: String?): Boolean {
+        if (hasClock) calls += "timer $seconds $label"
+        return hasClock
+    }
+    override fun showTimers(): Boolean {
+        if (hasClock) calls += "show timers"
+        return hasClock
+    }
 }
 
 private fun app(label: String, removable: Boolean = true) = AppEntry(label, "pkg.$label", "Main", removable)
@@ -139,6 +149,31 @@ class DeviceCommandParserTest {
         assertEquals(Command.Leds(open = false), p("leds"))
         assertEquals(Command.Leds(open = true), p("led settings"))
         assertIs<Command.Usage>(p("leds rainbow"))
+    }
+
+    @Test
+    fun timerDurations() {
+        assertEquals(Command.Timer(300, null), p("timer 5m"))
+        assertEquals(Command.Timer(300, null), p("timer 5"))
+        assertEquals(Command.Timer(90, null), p("timer 90s"))
+        assertEquals(Command.Timer(90, null), p("timer 1:30"))
+        assertEquals(Command.Timer(5400, null), p("timer 1h30m"))
+        assertEquals(Command.Timer(3725, null), p("timer 1H2M5S"))
+        assertEquals(Command.Timer(null, null), p("timer"))
+    }
+
+    @Test
+    fun timerKeepsTheLabelsCase() {
+        assertEquals(Command.Timer(240, "Green tea"), p("timer 4m Green tea"))
+    }
+
+    @Test
+    fun badTimers() {
+        assertEquals(Command.Usage("usage: timer 5m [label]"), p("timer soon"))
+        assertEquals(Command.Usage("usage: timer 5m [label]"), p("timer 5x"))
+        assertEquals(Command.Usage("usage: timer 5m [label]"), p("timer m5"))
+        assertEquals(Command.Usage("timer: 1s to 24h"), p("timer 0"))
+        assertEquals(Command.Usage("timer: 1s to 24h"), p("timer 25h"))
     }
 
     @Test
@@ -317,6 +352,32 @@ class CommandRunnerTest {
         actions.leds = null
         assertEquals("leds: no LED settings on this phone", texts(runner.run("leds", apps)).last())
         assertEquals("leds: no LED settings on this phone", texts(runner.run("leds settings", apps)).last())
+    }
+
+    @Test
+    fun timerStartsInTheClockApp() {
+        val r = runner.run("timer 1h30m pasta", apps)
+        assertEquals(listOf("timer 5400 pasta"), actions.calls)
+        assertEquals("timer: 1h 30m (pasta) started", texts(r).last())
+    }
+
+    @Test
+    fun timerWithoutTimeShowsTimers() {
+        runner.run("timer", apps)
+        assertEquals(listOf("show timers"), actions.calls)
+    }
+
+    @Test
+    fun timerWithoutAClockApp() {
+        actions.hasClock = false
+        assertEquals("timer: no clock app", texts(runner.run("timer 5m", apps)).last())
+    }
+
+    @Test
+    fun formatsDurations() {
+        assertEquals("45s", formatDuration(45))
+        assertEquals("1m 30s", formatDuration(90))
+        assertEquals("2h", formatDuration(7200))
     }
 
     @Test

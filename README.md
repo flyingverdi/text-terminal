@@ -33,6 +33,7 @@ Type at the `>` prompt. Anything that isn't a command filters the list, and Ente
 | `brightness [0-100]` | Screen brightness (turns adaptive brightness off). Asks once for "Modify system settings". |
 | `silence [on\|off]` | Silent ringer. Asks once for Do Not Disturb access. |
 | `vibrate [on\|off]` | Vibrate-only ringer; `off` goes back to normal |
+| `timer 5m [label]` | Starts a countdown in the Clock app (`90s`, `1h30m`, `1:30` and plain minutes work too); `timer` alone shows your timers |
 | `leds [settings]` | Shows the Jelly Star's rear LED settings; `leds settings` opens Unihertz's LED app to change them |
 | `settings` | Android settings |
 | `clear` | Clear the output |

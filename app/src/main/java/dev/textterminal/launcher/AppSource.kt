@@ -13,6 +13,7 @@ import kotlin.math.roundToInt
 import android.net.Uri
 import android.os.Process
 import android.os.UserHandle
+import android.provider.AlarmClock
 import android.provider.Settings
 import dev.textterminal.core.AppEntry
 import dev.textterminal.core.LauncherActions
@@ -184,6 +185,26 @@ class LauncherAppsSource(private val context: Context) : AppSource {
         } catch (e: android.content.ActivityNotFoundException) {
             false
         }
+    }
+
+    // --- Timer --------------------------------------------------------------
+    // The Clock app runs the countdown, so it rings even if the launcher is
+    // closed and the launcher keeps no timer running itself.
+
+    override fun startTimer(seconds: Int, label: String?): Boolean = tryStart(
+        Intent(AlarmClock.ACTION_SET_TIMER)
+            .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            .apply { label?.let { putExtra(AlarmClock.EXTRA_MESSAGE, it) } },
+    )
+
+    override fun showTimers(): Boolean = tryStart(Intent(AlarmClock.ACTION_SHOW_TIMERS))
+
+    private fun tryStart(intent: Intent): Boolean = try {
+        start(intent)
+        true
+    } catch (e: android.content.ActivityNotFoundException) {
+        false
     }
 
     private fun start(intent: Intent) {
