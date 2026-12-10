@@ -5,12 +5,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
@@ -151,12 +153,25 @@ private fun AppRow(
     }
 }
 
-/** Results of commands, printed between the list and the prompt. */
+/**
+ * Results of commands, printed between the list and the prompt. It shares the
+ * space with the app list, up to half of it, and keeps the newest line in view.
+ */
 @Composable
-private fun OutputLog(lines: List<OutputLine>) {
+private fun ColumnScope.OutputLog(lines: List<OutputLine>) {
     if (lines.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag(Tags.OUTPUT)) {
-        lines.forEach { line ->
+    val state = rememberLazyListState()
+    LaunchedEffect(lines) { state.scrollToItem(lines.lastIndex) }
+    LazyColumn(
+        state = state,
+        modifier = Modifier
+            .weight(1f, fill = false)
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+            .testTag(Tags.OUTPUT),
+    ) {
+        items(lines.size) { i ->
+            val line = lines[i]
             Text(
                 text = line.text,
                 style = TerminalText,

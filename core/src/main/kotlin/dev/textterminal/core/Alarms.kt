@@ -115,8 +115,8 @@ object AlarmParser {
         "alarm 9pm sat gym",
         "alarm list  open Clock",
         "alarm off   next one",
-        "alarm off 7am",
-        "alarm snooze",
+        "alarm off 7am|gym|all",
+        "alarm snooze ringing",
     )
 
     private val timeFormat = DateTimeFormatter.ofPattern("hh:mm a", Locale.US)

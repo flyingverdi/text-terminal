@@ -194,7 +194,8 @@ class LauncherScreenTest {
         show()
         type("help")
         enter()
-        CommandRunner.HELP.forEach { rule.onNodeWithText(it).assertExists() }
+        // The log keeps its newest line in view; the full text is checked in core's unit tests.
+        rule.onNodeWithText(CommandRunner.HELP.last()).assertIsDisplayed()
         type("clear")
         enter()
         rule.onNodeWithTag(Tags.OUTPUT).assertDoesNotExist()
