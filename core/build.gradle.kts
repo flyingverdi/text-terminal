@@ -15,6 +15,9 @@ kotlin {
 }
 
 dependencies {
+    // Android ships org.json, so the app gets it from the phone; tests need a copy.
+    compileOnly(libs.org.json)
+    testImplementation(libs.org.json)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.junit)
 }

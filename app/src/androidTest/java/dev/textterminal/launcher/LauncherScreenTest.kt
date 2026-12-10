@@ -13,6 +13,10 @@ import dev.textterminal.core.AlarmTarget
 import dev.textterminal.core.AppEntry
 import dev.textterminal.core.CommandRunner
 import dev.textterminal.core.Outcome
+import dev.textterminal.core.PrecipType
+import dev.textterminal.core.Units
+import dev.textterminal.core.Weather
+import dev.textterminal.core.WeatherFormat
 import dev.textterminal.core.RingerMode
 import dev.textterminal.launcher.ui.LauncherRoute
 import dev.textterminal.launcher.ui.Tags
@@ -50,6 +54,18 @@ private class FakeAppSource(private val apps: List<AppEntry>) : AppSource {
     override fun snoozeAlarm(): Boolean { calls += "snooze"; return true }
 }
 
+private class FakeWeatherSource(var allowed: Boolean, var result: Weather?) : WeatherSource {
+    var fetches = 0
+    override fun hasLocationPermission() = allowed
+    override fun cached(): Weather? = null
+    override suspend fun fetch(): Weather {
+        fetches++
+        return result ?: throw WeatherException("weather: offline")
+    }
+}
+
+private val sampleWeather = Weather(34.0, 62, 2, true, 8.0, 45.0, 40, 0.02, PrecipType.RAIN, Units.IMPERIAL, LocalDateTime.of(2026, 12, 9, 23, 5))
+
 @RunWith(AndroidJUnit4::class)
 class LauncherScreenTest {
     @get:Rule
@@ -60,8 +76,8 @@ class LauncherScreenTest {
             AppEntry("Phone", "p.Phone", "Main", removable = false),
     )
 
-    private fun show() {
-        val viewModel = LauncherViewModel(source, io = Dispatchers.Unconfined)
+    private fun show(weather: WeatherSource? = null) {
+        val viewModel = LauncherViewModel(source, io = Dispatchers.Unconfined, weatherSource = weather)
         rule.setContent {
             TerminalTheme {
                 LauncherRoute(viewModel, now = LocalDateTime.of(2026, 12, 9, 23, 7), onLongPress = {})
@@ -187,6 +203,35 @@ class LauncherScreenTest {
         type("sw reset")
         enter()
         rule.onNodeWithTag(Tags.STOPWATCH).assertDoesNotExist()
+    }
+
+    @Test
+    fun weatherShowsTwoLinesUnderTheClock() {
+        show(FakeWeatherSource(allowed = true, result = sampleWeather))
+        rule.waitForIdle()
+        rule.onNodeWithText(WeatherFormat.line1(sampleWeather)).assertIsDisplayed()
+        rule.onNodeWithText(WeatherFormat.line2(sampleWeather)).assertIsDisplayed()
+    }
+
+    @Test
+    fun weatherAsksForLocationWhenNotAllowed() {
+        val fake = FakeWeatherSource(allowed = false, result = sampleWeather)
+        show(fake)
+        rule.onNodeWithText("weather: tap to allow location").assertIsDisplayed()
+        assertEquals(0, fake.fetches)
+    }
+
+    @Test
+    fun weatherShowsWhyItFailed() {
+        show(FakeWeatherSource(allowed = true, result = null))
+        rule.waitForIdle()
+        rule.onNodeWithText("weather: offline").assertIsDisplayed()
+    }
+
+    @Test
+    fun noWeatherLinesWhenWeatherIsOff() {
+        show()
+        rule.onNodeWithTag(Tags.WEATHER).assertDoesNotExist()
     }
 
     @Test

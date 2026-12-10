@@ -27,12 +27,14 @@ fun LauncherRoute(
     viewModel: LauncherViewModel,
     now: LocalDateTime,
     onLongPress: ((AppEntry) -> Unit)? = null,
+    onRequestLocation: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val apps by viewModel.visibleApps.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val output by viewModel.output.collectAsStateWithLifecycle()
     val stopwatch by viewModel.stopwatch.collectAsStateWithLifecycle()
+    val weather by viewModel.weather.collectAsStateWithLifecycle()
 
     // While the stopwatch runs and the screen is visible, redraw once a second.
     var tick by remember { mutableLongStateOf(viewModel.now()) }
@@ -53,12 +55,27 @@ fun LauncherRoute(
         "sw " + Stopwatch.formatShort(stopwatch.elapsed(tick)) + if (stopwatch.isRunning) "" else " (stopped)"
     }
 
+    // Weather: check when the home screen appears and every half hour while it
+    // stays visible. The view model skips the fetch if the last one is recent.
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                viewModel.refreshWeather()
+                delay(LauncherViewModel.WEATHER_MAX_AGE_MINUTES * 60_000)
+            }
+        }
+    }
+
     LauncherScreen(
         apps = apps,
         query = query,
         output = output,
         now = now,
         stopwatchLine = stopwatchLine,
+        weather = weather,
+        onWeatherTap = {
+            if (weather.problem == "weather: tap to allow location") onRequestLocation() else viewModel.refreshWeather(force = true)
+        },
         onQueryChange = { viewModel.query.value = it },
         onSubmit = viewModel::submit,
         onAppTap = viewModel::tap,

@@ -19,6 +19,26 @@ Apps are listed alphabetically as text, using the [Gotham](https://terminalcolor
 - Type at the `>` prompt (blinking block cursor) to filter; Enter opens the top match. Pressing Home clears the prompt.
 - 12-hour clock with AM/PM and mm/dd/yyyy date.
 
+## Weather
+
+Two lines under the clock, e.g.
+
+```
+☁ 34°F pt cloudy rh62%
+☂ 40% .02in rain ↙8mph
+```
+
+Sky symbol, temperature, conditions and humidity; then today's chance of
+precipitation, amount and type, and the wind (the arrow points where it blows).
+`weather` prints the details, `weather refresh` fetches now.
+
+- Data: [Open-Meteo](https://open-meteo.com), free with no API key or account.
+- Location: approximate only, from cell/Wi-Fi. Android asks once, when you tap
+  "weather: tap to allow location".
+- Refresh: at most every 30 minutes, only while the home screen is visible.
+  Nothing runs in the background. The last result is kept across restarts.
+- Units: °F/mph/in in the US, °C/km/h/mm elsewhere.
+
 ## Commands
 
 Type at the `>` prompt. Anything that isn't a command filters the list, and Enter opens the top match.
@@ -34,6 +54,7 @@ Type at the `>` prompt. Anything that isn't a command filters the list, and Ente
 | `silence [on\|off]` | Silent ringer. Asks once for Do Not Disturb access. |
 | `vibrate [on\|off]` | Vibrate-only ringer; `off` goes back to normal |
 | `timer 5m [label]` | Starts a countdown in the Clock app (`90s`, `1h30m`, `1:30` and plain minutes work too); `timer` alone shows your timers |
+| `weather [refresh]` | Weather details; `refresh` fetches now |
 | `alarm` | Shows the next alarm. `alarm 6:30am [weekdays\|mon,wed\|sat-sun] [label]` adds one in the Clock app; `alarm list` opens Clock to see or edit alarms; `alarm off [next\|7am\|label\|all]`; `alarm snooze`; `alarm help` |
 | `sw [start\|stop\|lap\|reset]` | Stopwatch (also `stopwatch`). While it has time on it, a green line under the clock shows it. `sw` alone prints the time and laps. |
 | `leds [settings]` | Shows the Jelly Star's rear LED settings; `leds settings` opens Unihertz's LED app to change them |

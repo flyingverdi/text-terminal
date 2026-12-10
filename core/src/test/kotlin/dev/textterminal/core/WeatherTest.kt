@@ -1,0 +1,142 @@
+package dev.textterminal.core
+
+import java.time.LocalDateTime
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private val updated = LocalDateTime.of(2026, 12, 9, 23, 5)
+
+private fun sample(
+    code: Int = 2,
+    precipChance: Int? = 40,
+    amount: Double = 0.02,
+    type: PrecipType = PrecipType.RAIN,
+    units: Units = Units.IMPERIAL,
+) = Weather(34.4, 62, code, true, 8.3, 45.0, precipChance, amount, type, units, updated)
+
+class WeatherFormatTest {
+    @Test
+    fun headerLines() {
+        assertEquals("☁︎ 34°F pt cloudy rh62%", WeatherFormat.line1(sample()))
+        assertEquals("☂︎ 40% .02in rain ↙8mph", WeatherFormat.line2(sample()))
+    }
+
+    @Test
+    fun dryDayLeavesOutTheAmount() {
+        assertEquals("☂︎ 0% ↙8mph", WeatherFormat.line2(sample(precipChance = 0, amount = 0.0)))
+    }
+
+    @Test
+    fun unknownChance() {
+        assertEquals("☂︎ ?% ↙8mph", WeatherFormat.line2(sample(precipChance = null, amount = 0.0)))
+    }
+
+    @Test
+    fun metric() {
+        val w = sample(units = Units.METRIC, amount = 0.4)
+        assertEquals("☂︎ 40% 0.4mm rain ↙8km/h", WeatherFormat.line2(w))
+    }
+
+    @Test
+    fun compassAndArrows() {
+        assertEquals("N", WeatherFormat.compass(0.0))
+        assertEquals("N", WeatherFormat.compass(355.0))
+        assertEquals("NE", WeatherFormat.compass(45.0))
+        assertEquals("WSW", WeatherFormat.compass(247.5))
+        // Wind from the north blows south.
+        assertEquals("↓", WeatherFormat.arrow(0.0))
+        assertEquals("↙", WeatherFormat.arrow(45.0))
+        assertEquals("↑", WeatherFormat.arrow(180.0))
+        assertEquals("→", WeatherFormat.arrow(270.0))
+    }
+
+    @Test
+    fun amounts() {
+        assertEquals(".02in", WeatherFormat.amount(0.02, Units.IMPERIAL))
+        assertEquals("1.20in", WeatherFormat.amount(1.2, Units.IMPERIAL))
+        assertEquals("3.5mm", WeatherFormat.amount(3.46, Units.METRIC))
+    }
+
+    @Test
+    fun detailsFitTheScreen() {
+        val lines = WeatherFormat.details(sample())
+        assertEquals("wind     8mph NE", lines[3])
+        assertEquals("updated  11:05 PM", lines.last())
+        lines.forEach { assertTrue(it.length <= 22, "too wide: $it") }
+    }
+
+    @Test
+    fun everyCodeHasAShortNameAndASymbol() {
+        val codes = listOf(0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99)
+        codes.forEach {
+            assertTrue(WeatherCodes.describe(it).length <= 11, "too long: $it")
+            assertTrue(WeatherCodes.describe(it) != "unknown", "no name: $it")
+        }
+        assertEquals("☾︎", WeatherCodes.symbol(0, isDay = false))
+        assertEquals("❄︎", WeatherCodes.symbol(73, isDay = true))
+        assertEquals("⚡︎", WeatherCodes.symbol(95, isDay = true))
+    }
+
+    @Test
+    fun unitsByCountry() {
+        assertEquals(Units.IMPERIAL, Units.forCountry("us"))
+        assertEquals(Units.METRIC, Units.forCountry("DE"))
+    }
+}
+
+class OpenMeteoTest {
+    private val json = """
+        {"current":{"time":"2026-12-09T23:00","temperature_2m":34.4,"relative_humidity_2m":62,
+          "weather_code":3,"is_day":0,"wind_speed_10m":8.3,"wind_direction_10m":45},
+         "daily":{"time":["2026-12-09"],"precipitation_probability_max":[40],"precipitation_sum":[0.02],
+          "rain_sum":[0.02],"showers_sum":[0.0],"snowfall_sum":[0.0]}}
+    """.trimIndent()
+
+    @Test
+    fun parsesCurrentAndDaily() {
+        val w = OpenMeteo.parse(json, Units.IMPERIAL, updated)
+        assertEquals(34.4, w.temperature)
+        assertEquals(62, w.humidity)
+        assertEquals(3, w.code)
+        assertEquals(false, w.isDay)
+        assertEquals(40, w.precipChance)
+        assertEquals(0.02, w.precipAmount)
+        assertEquals(PrecipType.RAIN, w.precipType)
+    }
+
+    @Test
+    fun snowUsesSnowDepth() {
+        val snowy = json.replace("\"snowfall_sum\":[0.0]", "\"snowfall_sum\":[1.5]").replace("\"rain_sum\":[0.02]", "\"rain_sum\":[0.0]")
+        val w = OpenMeteo.parse(snowy, Units.IMPERIAL, updated)
+        assertEquals(PrecipType.SNOW, w.precipType)
+        assertEquals(1.5, w.precipAmount)
+    }
+
+    @Test
+    fun rainAndSnowIsAMix() {
+        val mixed = json.replace("\"snowfall_sum\":[0.0]", "\"snowfall_sum\":[0.5]")
+        assertEquals(PrecipType.MIX, OpenMeteo.parse(mixed, Units.IMPERIAL, updated).precipType)
+    }
+
+    @Test
+    fun missingChanceIsNull() {
+        val noChance = json.replace("\"precipitation_probability_max\":[40]", "\"precipitation_probability_max\":[null]")
+        assertNull(OpenMeteo.parse(noChance, Units.IMPERIAL, updated).precipChance)
+    }
+
+    @Test
+    fun brokenJsonThrows() {
+        assertFailsWith<Exception> { OpenMeteo.parse("{}", Units.IMPERIAL, updated) }
+    }
+
+    @Test
+    fun urlAsksForTheRightUnits() {
+        val url = OpenMeteo.url(39.7392, -104.9903, Units.IMPERIAL)
+        assertTrue("latitude=39.74&longitude=-104.99" in url)
+        assertTrue("temperature_unit=fahrenheit" in url)
+        assertTrue("fahrenheit" !in OpenMeteo.url(52.5, 13.4, Units.METRIC))
+    }
+}
