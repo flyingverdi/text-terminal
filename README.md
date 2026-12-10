@@ -34,7 +34,7 @@ precipitation, amount and type, and the wind (the arrow points where it blows).
 
 - Data: [Open-Meteo](https://open-meteo.com), free with no API key or account.
 - Location: approximate only, from cell/Wi-Fi. Android asks once, when you tap
-  "weather: tap to allow location".
+  "weather: tap to allow".
 - Refresh: at most every 30 minutes, only while the home screen is visible.
   Nothing runs in the background. The last result is kept across restarts.
 - Units: °F/mph/in in the US, °C/km/h/mm elsewhere.

@@ -89,7 +89,7 @@ class LauncherViewModel(
     fun refreshWeather(force: Boolean = false) {
         val source = weatherSource ?: return
         if (!source.hasLocationPermission()) {
-            _weather.value = _weather.value.copy(problem = "weather: tap to allow location")
+            _weather.value = _weather.value.copy(problem = NEEDS_LOCATION)
             return
         }
         val last = _weather.value.weather?.updated
@@ -137,6 +137,9 @@ class LauncherViewModel(
 
     companion object {
         const val WEATHER_MAX_AGE_MINUTES = 30L
+
+        /** Shown under the clock until location is allowed; tapping it asks. Fits the screen. */
+        const val NEEDS_LOCATION = "weather: tap to allow"
 
         /** Enough for the help text plus its echo line. */
         const val MAX_OUTPUT_LINES = 20

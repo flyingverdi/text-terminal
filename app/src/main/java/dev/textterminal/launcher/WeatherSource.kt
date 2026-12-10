@@ -54,7 +54,7 @@ class OpenMeteoWeatherSource(private val context: Context) : WeatherSource {
     }
 
     override suspend fun fetch(): Weather {
-        if (!hasLocationPermission()) throw WeatherException("weather: tap to allow location")
+        if (!hasLocationPermission()) throw WeatherException(LauncherViewModel.NEEDS_LOCATION)
         val place = location() ?: throw WeatherException("weather: no location yet")
         val json = withContext(Dispatchers.IO) {
             try {

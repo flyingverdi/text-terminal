@@ -217,7 +217,7 @@ class LauncherScreenTest {
     fun weatherAsksForLocationWhenNotAllowed() {
         val fake = FakeWeatherSource(allowed = false, result = sampleWeather)
         show(fake)
-        rule.onNodeWithText("weather: tap to allow location").assertIsDisplayed()
+        rule.onNodeWithText("weather: tap to allow").assertIsDisplayed()
         assertEquals(0, fake.fetches)
     }
 

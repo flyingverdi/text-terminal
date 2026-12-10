@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Asked only when the user taps "weather: tap to allow location".
+    // Asked only when the user taps "weather: tap to allow".
     private val askLocation = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         viewModel.refreshWeather(force = true)
     }

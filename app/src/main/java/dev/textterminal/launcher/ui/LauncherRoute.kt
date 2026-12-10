@@ -74,7 +74,7 @@ fun LauncherRoute(
         stopwatchLine = stopwatchLine,
         weather = weather,
         onWeatherTap = {
-            if (weather.problem == "weather: tap to allow location") onRequestLocation() else viewModel.refreshWeather(force = true)
+            if (weather.problem == LauncherViewModel.NEEDS_LOCATION) onRequestLocation() else viewModel.refreshWeather(force = true)
         },
         onQueryChange = { viewModel.query.value = it },
         onSubmit = viewModel::submit,
