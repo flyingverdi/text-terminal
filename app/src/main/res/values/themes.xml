@@ -1,0 +1,8 @@
+<resources>
+    <!-- Gotham background from the first frame so there is no white flash on start. -->
+    <style name="Theme.TextTerminal" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0C1014</item>
+        <item name="android:statusBarColor">#0C1014</item>
+        <item name="android:navigationBarColor">#0C1014</item>
+    </style>
+</resources>
