@@ -1,0 +1,477 @@
+package dev.textterminal.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+private class FakeActions : LauncherActions {
+    val calls = mutableListOf<String>()
+    override fun launch(app: AppEntry) { calls += "launch ${app.label}" }
+    override fun uninstall(app: AppEntry) { calls += "uninstall ${app.label}" }
+    override fun showInfo(app: AppEntry) { calls += "info ${app.label}" }
+    override fun openSettings() { calls += "settings" }
+
+    var torch: Boolean? = false
+    var volume = 30
+    var brightness = 50
+    var needsPermission = false
+
+    override fun setFlashlight(on: Boolean?): Boolean? {
+        torch = torch?.let { on ?: !it }
+        calls += "flashlight $torch"
+        return torch
+    }
+    override fun volumePercent() = volume
+    override fun setVolumePercent(percent: Int) { volume = percent; calls += "volume $percent" }
+    override fun brightnessPercent() = brightness
+    override fun setBrightnessPercent(percent: Int): Outcome {
+        if (needsPermission) return Outcome.NEEDS_PERMISSION
+        brightness = percent
+        calls += "brightness $percent"
+        return Outcome.DONE
+    }
+    override fun setRinger(mode: RingerMode): Outcome {
+        if (needsPermission) return Outcome.NEEDS_PERMISSION
+        calls += "ringer $mode"
+        return Outcome.DONE
+    }
+
+    var leds: List<Pair<String, String>>? = listOf("always on" to "off", "brightness" to "10")
+    override fun ledStatus() = leds
+    override fun openLedSettings(): Boolean {
+        calls += "led settings"
+        return leds != null
+    }
+
+    var hasClock = true
+    override fun startTimer(seconds: Int, label: String?): Boolean {
+        if (hasClock) calls += "timer $seconds $label"
+        return hasClock
+    }
+    override fun showTimers(): Boolean {
+        if (hasClock) calls += "show timers"
+        return hasClock
+    }
+
+    var next: java.time.LocalDateTime? = java.time.LocalDateTime.of(2026, 12, 10, 6, 30)
+    override fun nextAlarm() = next
+    override fun setAlarm(spec: AlarmSpec): Boolean { if (hasClock) calls += "set $spec"; return hasClock }
+    override fun showAlarms(): Boolean { if (hasClock) calls += "show alarms"; return hasClock }
+    override fun dismissAlarm(target: AlarmTarget): Boolean { if (hasClock) calls += "off $target"; return hasClock }
+    override fun snoozeAlarm(): Boolean { if (hasClock) calls += "snooze"; return hasClock }
+}
+
+private fun app(label: String, removable: Boolean = true) = AppEntry(label, "pkg.$label", "Main", removable)
+
+private val apps = listOf(app("Bandcamp"), app("Calculator"), app("Camera"), app("Maps"), app("Phone", removable = false))
+
+class CommandParserTest {
+    @Test
+    fun plainTextIsASearch() {
+        assertEquals(Command.Search("cam"), CommandParser.parse("cam"))
+    }
+
+    @Test
+    fun rmAndUninstallAreRemove() {
+        assertEquals(Command.OnApp(AppVerb.REMOVE, "camera"), CommandParser.parse("rm camera"))
+        assertEquals(Command.OnApp(AppVerb.REMOVE, "camera"), CommandParser.parse("uninstall camera"))
+    }
+
+    @Test
+    fun commandNamesIgnoreCaseAndExtraSpaces() {
+        assertEquals(Command.OnApp(AppVerb.INFO, "google maps"), CommandParser.parse("  INFO   google maps "))
+    }
+
+    @Test
+    fun appCommandWithoutTargetHasEmptyTarget() {
+        assertEquals(Command.OnApp(AppVerb.REMOVE, ""), CommandParser.parse("rm"))
+    }
+
+    @Test
+    fun noArgumentCommands() {
+        assertEquals(Command.Help, CommandParser.parse("help"))
+        assertEquals(Command.Clear, CommandParser.parse("clear"))
+        assertEquals(Command.Settings, CommandParser.parse("Settings"))
+    }
+
+    @Test
+    fun noArgumentCommandWithExtraWordsIsASearch() {
+        assertEquals(Command.Search("help desk"), CommandParser.parse("help desk"))
+    }
+
+    @Test
+    fun wordsThatOnlyStartLikeCommandsAreSearches() {
+        assertEquals(Command.Search("rmusic"), CommandParser.parse("rmusic"))
+        assertEquals(Command.Search("information"), CommandParser.parse("information"))
+    }
+
+    @Test
+    fun filterTextIsTheCommandTarget() {
+        assertEquals("cam", CommandParser.filterText("rm cam"))
+        assertEquals("cam", CommandParser.filterText("cam"))
+        assertEquals("", CommandParser.filterText("help"))
+    }
+}
+
+class DeviceCommandParserTest {
+    private fun p(s: String) = CommandParser.parse(s)
+
+    @Test
+    fun flashlight() {
+        assertEquals(Command.Flashlight(null), p("flashlight"))
+        assertEquals(Command.Flashlight(true), p("flashlight on"))
+        assertEquals(Command.Flashlight(false), p("torch OFF"))
+        assertIs<Command.Usage>(p("flashlight blue"))
+    }
+
+    @Test
+    fun percentages() {
+        assertEquals(Command.Volume(40), p("volume 40"))
+        assertEquals(Command.Volume(40), p("vol 40%"))
+        assertEquals(Command.Volume(null), p("volume"))
+        assertEquals(Command.Brightness(0), p("brightness 0"))
+        assertEquals(Command.Brightness(100), p("brightness 100"))
+    }
+
+    @Test
+    fun badPercentagesShowUsage() {
+        assertEquals(Command.Usage("usage: volume [0-100]"), p("volume 101"))
+        assertEquals(Command.Usage("usage: brightness [0-100]"), p("brightness -5"))
+        assertEquals(Command.Usage("usage: volume [0-100]"), p("volume loud"))
+    }
+
+    @Test
+    fun ringerModes() {
+        assertEquals(Command.Ringer(RingerMode.SILENT), p("silence"))
+        assertEquals(Command.Ringer(RingerMode.SILENT), p("mute on"))
+        assertEquals(Command.Ringer(RingerMode.NORMAL), p("silence off"))
+        assertEquals(Command.Ringer(RingerMode.VIBRATE), p("vibrate"))
+        assertEquals(Command.Ringer(RingerMode.VIBRATE), p("vibrate on"))
+        assertEquals(Command.Ringer(RingerMode.NORMAL), p("vibrate off"))
+    }
+
+    @Test
+    fun leds() {
+        assertEquals(Command.Leds(open = false), p("leds"))
+        assertEquals(Command.Leds(open = true), p("led settings"))
+        assertIs<Command.Usage>(p("leds rainbow"))
+    }
+
+    @Test
+    fun timerDurations() {
+        assertEquals(Command.Timer(300, null), p("timer 5m"))
+        assertEquals(Command.Timer(300, null), p("timer 5"))
+        assertEquals(Command.Timer(90, null), p("timer 90s"))
+        assertEquals(Command.Timer(90, null), p("timer 1:30"))
+        assertEquals(Command.Timer(5400, null), p("timer 1h30m"))
+        assertEquals(Command.Timer(3725, null), p("timer 1H2M5S"))
+        assertEquals(Command.Timer(null, null), p("timer"))
+    }
+
+    @Test
+    fun timerKeepsTheLabelsCase() {
+        assertEquals(Command.Timer(240, "Green tea"), p("timer 4m Green tea"))
+    }
+
+    @Test
+    fun badTimers() {
+        assertEquals(Command.Usage("usage: timer 5m [label]"), p("timer soon"))
+        assertEquals(Command.Usage("usage: timer 5m [label]"), p("timer 5x"))
+        assertEquals(Command.Usage("usage: timer 5m [label]"), p("timer m5"))
+        assertEquals(Command.Usage("timer: 1s to 24h"), p("timer 0"))
+        assertEquals(Command.Usage("timer: 1s to 24h"), p("timer 25h"))
+    }
+
+    @Test
+    fun deviceCommandsShowTheFullList() {
+        assertEquals("", CommandParser.filterText("volume 40"))
+    }
+}
+
+class ResolveAppTest {
+    @Test
+    fun exactNameWinsOverOtherMatches() {
+        val list = listOf(app("Maps"), app("Maps Go"))
+        assertEquals(Resolution.Found(list[0]), resolveApp(list, "maps"))
+    }
+
+    @Test
+    fun singlePartialMatchIsFound() {
+        assertEquals(Resolution.Found(apps[3]), resolveApp(apps, "map"))
+    }
+
+    @Test
+    fun severalMatchesAreAmbiguous() {
+        val r = resolveApp(apps, "cam")
+        assertIs<Resolution.Ambiguous>(r)
+        assertEquals(listOf("Camera", "Bandcamp"), r.matches.map { it.label })
+    }
+
+    @Test
+    fun noMatchAndMissingName() {
+        assertEquals(Resolution.NotFound, resolveApp(apps, "xyz"))
+        assertEquals(Resolution.Missing, resolveApp(apps, "  "))
+    }
+}
+
+class CommandRunnerTest {
+    private val actions = FakeActions()
+    private var now = 0L
+    private val runner = CommandRunner(actions) { now }
+
+    private fun texts(r: CommandRunner.Result) = r.lines.map { it.text }
+
+    @Test
+    fun searchOpensTopMatchSilently() {
+        val r = runner.run("cam", apps)
+        assertEquals(listOf("launch Camera"), actions.calls)
+        assertTrue(r.lines.isEmpty())
+    }
+
+    @Test
+    fun searchWithNoMatchPrintsAnError() {
+        val r = runner.run("xyz", apps)
+        assertEquals(listOf("> xyz", "no app matches 'xyz'"), texts(r))
+        assertEquals(OutputLine.Kind.ERROR, r.lines[1].kind)
+        assertTrue(actions.calls.isEmpty())
+    }
+
+    @Test
+    fun emptyLineDoesNothing() {
+        assertTrue(runner.run("   ", apps).lines.isEmpty())
+        assertTrue(actions.calls.isEmpty())
+    }
+
+    @Test
+    fun rmAsksAndroidToUninstall() {
+        val r = runner.run("rm calc", apps)
+        assertEquals(listOf("uninstall Calculator"), actions.calls)
+        assertEquals(listOf("> rm calc", "rm: asked Android to remove 'Calculator', confirm on screen"), texts(r))
+    }
+
+    @Test
+    fun rmRefusesSystemApps() {
+        val r = runner.run("rm phone", apps)
+        assertTrue(actions.calls.isEmpty())
+        assertEquals("rm: cannot remove 'Phone': system app", texts(r).last())
+        assertEquals(OutputLine.Kind.ERROR, r.lines.last().kind)
+    }
+
+    @Test
+    fun rmWithSeveralMatchesListsThemAndDoesNothing() {
+        val r = runner.run("rm cam", apps)
+        assertTrue(actions.calls.isEmpty())
+        assertEquals("rm: 'cam' matches 2 apps: Camera, Bandcamp", texts(r)[1])
+    }
+
+    @Test
+    fun rmWithoutNameExplainsUsage() {
+        val r = runner.run("rm", apps)
+        assertEquals("rm: missing app name (try: rm camera)", texts(r)[1])
+    }
+
+    @Test
+    fun rmWithUnknownName() {
+        assertEquals("rm: no app matches 'xyz'", texts(runner.run("rm xyz", apps))[1])
+    }
+
+    @Test
+    fun openAndInfo() {
+        runner.run("open maps", apps)
+        runner.run("info maps", apps)
+        assertEquals(listOf("launch Maps", "info Maps"), actions.calls)
+    }
+
+    @Test
+    fun settingsOpensAndroidSettings() {
+        runner.run("settings", apps)
+        assertEquals(listOf("settings"), actions.calls)
+    }
+
+    @Test
+    fun flashlightTogglesAndReports() {
+        assertEquals("flashlight: on", texts(runner.run("flashlight", apps)).last())
+        assertEquals("flashlight: off", texts(runner.run("flashlight", apps)).last())
+        assertEquals("flashlight: on", texts(runner.run("flashlight on", apps)).last())
+    }
+
+    @Test
+    fun flashlightMissing() {
+        actions.torch = null
+        assertEquals("flashlight: not available", texts(runner.run("flashlight", apps)).last())
+    }
+
+    @Test
+    fun volumeSetsAndReports() {
+        assertEquals("volume: 30%", texts(runner.run("volume", apps)).last())
+        assertEquals("volume: 70%", texts(runner.run("volume 70", apps)).last())
+        assertEquals(listOf("volume 70"), actions.calls)
+    }
+
+    @Test
+    fun brightnessSetsAndReports() {
+        assertEquals("brightness: 50%", texts(runner.run("brightness", apps)).last())
+        assertEquals("brightness: 20%", texts(runner.run("brightness 20", apps)).last())
+    }
+
+    @Test
+    fun brightnessExplainsTheOneTimePermission() {
+        actions.needsPermission = true
+        val r = runner.run("brightness 20", apps)
+        assertEquals(listOf("> brightness 20", "brightness: allow 'Modify system settings',", "then run it again"), texts(r))
+        assertEquals(OutputLine.Kind.ERROR, r.lines[1].kind)
+    }
+
+    @Test
+    fun ringerCommands() {
+        assertEquals("ringer: silent", texts(runner.run("silence", apps)).last())
+        assertEquals("ringer: vibrate", texts(runner.run("vibrate on", apps)).last())
+        assertEquals("ringer: normal", texts(runner.run("vibrate off", apps)).last())
+    }
+
+    @Test
+    fun ringerExplainsDoNotDisturbAccess() {
+        actions.needsPermission = true
+        assertEquals("ringer: allow Do Not Disturb access,", texts(runner.run("silence", apps))[1])
+    }
+
+    @Test
+    fun usageErrorsAreShown() {
+        val r = runner.run("volume 300", apps)
+        assertEquals("usage: volume [0-100]", texts(r).last())
+        assertEquals(OutputLine.Kind.ERROR, r.lines.last().kind)
+    }
+
+    @Test
+    fun ledsShowsStatus() {
+        val r = runner.run("leds", apps)
+        assertEquals(listOf("> leds", "always on   off", "brightness  10", "'leds settings' to change"), texts(r))
+    }
+
+    @Test
+    fun ledsSettingsOpensTheLedApp() {
+        runner.run("leds settings", apps)
+        assertEquals(listOf("led settings"), actions.calls)
+    }
+
+    @Test
+    fun ledsOnAPhoneWithoutThem() {
+        actions.leds = null
+        assertEquals("leds: no LED settings on this phone", texts(runner.run("leds", apps)).last())
+        assertEquals("leds: no LED settings on this phone", texts(runner.run("leds settings", apps)).last())
+    }
+
+    @Test
+    fun timerStartsInTheClockApp() {
+        val r = runner.run("timer 1h30m pasta", apps)
+        assertEquals(listOf("timer 5400 pasta"), actions.calls)
+        assertEquals("timer: 1h 30m (pasta) started", texts(r).last())
+    }
+
+    @Test
+    fun timerWithoutTimeShowsTimers() {
+        runner.run("timer", apps)
+        assertEquals(listOf("show timers"), actions.calls)
+    }
+
+    @Test
+    fun timerWithoutAClockApp() {
+        actions.hasClock = false
+        assertEquals("timer: no clock app", texts(runner.run("timer 5m", apps)).last())
+    }
+
+    @Test
+    fun formatsDurations() {
+        assertEquals("45s", formatDuration(45))
+        assertEquals("1m 30s", formatDuration(90))
+        assertEquals("2h", formatDuration(7200))
+    }
+
+    @Test
+    fun stopwatchStartLapStopReset() {
+        assertEquals("stopwatch: 0:00.0 (sw start)", texts(runner.run("sw", apps)).last())
+        assertEquals("stopwatch: started", texts(runner.run("sw start", apps)).last())
+        now = 61_500
+        assertEquals("  lap 1  1:01.5", texts(runner.run("sw lap", apps)).last())
+        now = 90_000
+        assertEquals("stopwatch: 1:30.0", texts(runner.run("stopwatch stop", apps)).last())
+        now = 500_000
+        assertEquals(listOf("> sw", "stopwatch: 1:30.0 stopped", "  lap 1  1:01.5"), texts(runner.run("sw", apps)))
+        assertEquals("stopwatch: reset", texts(runner.run("sw reset", apps)).last())
+        assertTrue(runner.stopwatch.isReset)
+    }
+
+    @Test
+    fun stopwatchMisuse() {
+        assertEquals("stopwatch: not running", texts(runner.run("sw lap", apps)).last())
+        assertEquals("stopwatch: not running", texts(runner.run("sw stop", apps)).last())
+        runner.run("sw start", apps)
+        assertEquals("stopwatch: already running", texts(runner.run("sw start", apps)).last())
+        assertEquals("usage: sw [start|stop|lap|reset]", texts(runner.run("sw fast", apps)).last())
+    }
+
+    @Test
+    fun alarmShowsTheNextOne() {
+        assertEquals(listOf("> alarm", "next: Thu 12/10 06:30 AM", "'alarm list' to see all"), texts(runner.run("alarm", apps)))
+        actions.next = null
+        assertEquals("alarm: none set", texts(runner.run("alarm", apps))[1])
+    }
+
+    @Test
+    fun alarmSetsWithDaysAndLabel() {
+        val r = runner.run("alarm 6:30am weekdays Work out", apps)
+        val days = java.time.DayOfWeek.entries.take(5).toSet()
+        assertEquals(listOf("set ${AlarmSpec(6, 30, days, "Work out")}"), actions.calls)
+        assertEquals("alarm: 06:30 AM weekdays (Work out)", texts(r).last())
+    }
+
+    @Test
+    fun alarmOnceByDefault() {
+        assertEquals("alarm: 09:00 PM once", texts(runner.run("alarm 9pm", apps)).last())
+    }
+
+    @Test
+    fun alarmListOffSnoozeHelp() {
+        runner.run("alarm list", apps)
+        runner.run("alarm off", apps)
+        runner.run("alarm off 7am", apps)
+        runner.run("alarm snooze", apps)
+        assertEquals(listOf("show alarms", "off ${AlarmTarget.Next}", "off ${AlarmTarget.At(7, 0)}", "snooze"), actions.calls)
+        assertEquals(listOf("> alarm help") + AlarmParser.HELP, texts(runner.run("alarm help", apps)))
+        AlarmParser.HELP.forEach { assertTrue(it.length <= 22, "too wide: $it") }
+    }
+
+    @Test
+    fun alarmWithoutAClockApp() {
+        actions.hasClock = false
+        assertEquals("alarm: no clock app", texts(runner.run("alarm 7am", apps)).last())
+    }
+
+    @Test
+    fun clearAsksToWipeTheLog() {
+        val r = runner.run("clear", apps)
+        assertTrue(r.clear)
+        assertTrue(r.lines.isEmpty())
+    }
+
+    @Test
+    fun helpPrintsEveryLineAndFitsTheScreen() {
+        val r = runner.run("help", apps)
+        assertEquals(listOf("> help") + CommandRunner.HELP, texts(r))
+        CommandRunner.HELP.forEach { assertTrue(it.length <= 22, "too wide: $it") }
+    }
+
+    @Test
+    fun tapWithCommandTypedRunsItOnTheTappedApp() {
+        val r = runner.runOnTap("rm ", apps[2])
+        assertEquals(listOf("uninstall Camera"), actions.calls)
+        assertEquals("> rm Camera", texts(r)[0])
+    }
+
+    @Test
+    fun tapWithoutCommandOpensTheApp() {
+        runner.runOnTap("cam", apps[2])
+        assertEquals(listOf("launch Camera"), actions.calls)
+    }
+}

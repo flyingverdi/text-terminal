@@ -1,0 +1,454 @@
+package dev.textterminal.core
+
+/**
+ * What the launcher can do to the phone. The Android app implements this;
+ * tests use a fake that records calls.
+ */
+interface LauncherActions {
+    fun launch(app: AppEntry)
+
+    /** Asks Android to uninstall [app]. Android shows its own confirmation. */
+    fun uninstall(app: AppEntry)
+    fun showInfo(app: AppEntry)
+    fun openSettings()
+
+    /** Turns the flashlight on or off; null toggles. Returns the new state, or null if there is no flashlight. */
+    fun setFlashlight(on: Boolean?): Boolean?
+
+    /** Media volume, 0 to 100. */
+    fun volumePercent(): Int
+    fun setVolumePercent(percent: Int)
+
+    /** Screen brightness, 0 to 100. Setting it turns adaptive brightness off. */
+    fun brightnessPercent(): Int
+    fun setBrightnessPercent(percent: Int): Outcome
+
+    fun setRinger(mode: RingerMode): Outcome
+
+    /**
+     * The Jelly Star's rear LED settings as short name/value pairs, or null on
+     * phones without them. Reading needs no permission; changing them is
+     * reserved for the phone's own LED app.
+     */
+    fun ledStatus(): List<Pair<String, String>>?
+
+    /** Opens the phone's own LED settings screen. False if there is none. */
+    fun openLedSettings(): Boolean
+
+    /**
+     * Starts a countdown in the phone's Clock app, which rings even if the
+     * launcher is closed. False if no clock app handles timers.
+     */
+    fun startTimer(seconds: Int, label: String?): Boolean
+
+    /** Opens the Clock app's timers. False if there is none. */
+    fun showTimers(): Boolean
+
+    /** The next alarm any app has set, in local time, or null. */
+    fun nextAlarm(): java.time.LocalDateTime?
+
+    /** Asks the Clock app to add an alarm without opening it. False if there is no clock app. */
+    fun setAlarm(spec: AlarmSpec): Boolean
+
+    /** Opens the Clock app's alarm list, where alarms can be edited. */
+    fun showAlarms(): Boolean
+
+    /** Asks the Clock app to turn off an alarm. It may ask which one if several match. */
+    fun dismissAlarm(target: AlarmTarget): Boolean
+
+    /** Snoozes the alarm that is ringing now. */
+    fun snoozeAlarm(): Boolean
+}
+
+enum class StopwatchAction { START, STOP, LAP, RESET }
+
+enum class RingerMode { NORMAL, VIBRATE, SILENT }
+
+/** Result of a phone setting change that may need a one-time permission. */
+enum class Outcome {
+    DONE,
+
+    /** Android needs the user to allow it once; the grant screen has been opened. */
+    NEEDS_PERMISSION,
+}
+
+/** One line printed above the prompt. */
+data class OutputLine(val text: String, val kind: Kind) {
+    enum class Kind { ECHO, INFO, ERROR }
+}
+
+/** A parsed prompt line. */
+sealed interface Command {
+    /** Not a command: plain text filters the list, and Enter opens the top match. */
+    data class Search(val text: String) : Command
+
+    /** A command that acts on one app, such as `rm camera`. */
+    data class OnApp(val verb: AppVerb, val target: String) : Command
+
+    data object Settings : Command
+
+    /** `flashlight`, `flashlight on`, `flashlight off`; [on] is null to toggle. */
+    data class Flashlight(val on: Boolean?) : Command
+
+    /** `volume` reports; `volume 40` sets. Null [percent] means report. */
+    data class Volume(val percent: Int?) : Command
+    data class Brightness(val percent: Int?) : Command
+
+    data class Ringer(val mode: RingerMode) : Command
+
+    /** `leds` shows the rear LED settings; `leds settings` opens the LED app. */
+    data class Leds(val open: Boolean) : Command
+
+    /** `timer` shows timers; `timer 5m tea` starts one. */
+    data class Timer(val seconds: Int?, val label: String?) : Command
+
+    /** `sw`, `sw start|stop|lap|reset`. Null [action] shows the time. */
+    data class StopwatchCmd(val action: StopwatchAction?) : Command
+
+    data class Alarm(val action: AlarmAction) : Command
+
+    /** A known command used wrongly, such as `volume loud`. */
+    data class Usage(val message: String) : Command
+    data object Clear : Command
+    data object Help : Command
+}
+
+enum class AppVerb(val names: List<String>) {
+    OPEN(listOf("open")),
+    REMOVE(listOf("rm", "uninstall")),
+    INFO(listOf("info")),
+}
+
+object CommandParser {
+    private val noArg = mapOf("settings" to Command.Settings, "clear" to Command.Clear, "help" to Command.Help)
+    private val verbs = AppVerb.entries.flatMap { v -> v.names.map { it to v } }.toMap()
+
+    /**
+     * Reads the prompt. A line is a command only when its first word is a
+     * command name; anything else is a search, so typing an app's name still
+     * works as before.
+     */
+    fun parse(input: String): Command {
+        val text = input.trim()
+        val word = text.substringBefore(' ').lowercase()
+        val rest = text.substringAfter(' ', missingDelimiterValue = "").trim()
+        verbs[word]?.let { return Command.OnApp(it, rest) }
+        if (rest.isEmpty()) noArg[word]?.let { return it }
+        if (word == "timer") return parseTimer(rest)
+        if (word == "alarm" || word == "alarms") return AlarmParser.parse(rest)
+        parseDevice(word, rest.lowercase())?.let { return it }
+        return Command.Search(text)
+    }
+
+    private val onWords = setOf("on", "1", "yes")
+    private val offWords = setOf("off", "0", "no")
+
+    private fun parseDevice(word: String, arg: String): Command? = when (word) {
+        "flashlight", "torch" -> when {
+            arg.isEmpty() -> Command.Flashlight(null)
+            arg in onWords -> Command.Flashlight(true)
+            arg in offWords -> Command.Flashlight(false)
+            else -> Command.Usage("usage: $word [on|off]")
+        }
+        "volume", "vol" -> percentCommand(word, arg) { Command.Volume(it) }
+        "brightness" -> percentCommand(word, arg) { Command.Brightness(it) }
+        "silence", "mute" -> when {
+            arg.isEmpty() || arg in onWords -> Command.Ringer(RingerMode.SILENT)
+            arg in offWords -> Command.Ringer(RingerMode.NORMAL)
+            else -> Command.Usage("usage: $word [on|off]")
+        }
+        "vibrate" -> when {
+            arg.isEmpty() || arg in onWords -> Command.Ringer(RingerMode.VIBRATE)
+            arg in offWords -> Command.Ringer(RingerMode.NORMAL)
+            else -> Command.Usage("usage: vibrate [on|off]")
+        }
+        "stopwatch", "sw" -> when (arg) {
+            "" -> Command.StopwatchCmd(null)
+            "start", "go" -> Command.StopwatchCmd(StopwatchAction.START)
+            "stop", "pause" -> Command.StopwatchCmd(StopwatchAction.STOP)
+            "lap", "split" -> Command.StopwatchCmd(StopwatchAction.LAP)
+            "reset" -> Command.StopwatchCmd(StopwatchAction.RESET)
+            else -> Command.Usage("usage: $word [start|stop|lap|reset]")
+        }
+        "leds", "led" -> when (arg) {
+            "" -> Command.Leds(open = false)
+            "settings", "set", "open" -> Command.Leds(open = true)
+            else -> Command.Usage("usage: leds [settings]")
+        }
+        else -> null
+    }
+
+    private const val TIMER_USAGE = "usage: timer 5m [label]"
+
+    /** `5m`, `90s`, `1h30m`, `1:30` (m:ss) or a bare number of minutes, then an optional label. */
+    private fun parseTimer(arg: String): Command {
+        if (arg.isEmpty()) return Command.Timer(null, null)
+        val time = arg.substringBefore(' ').lowercase()
+        val label = arg.substringAfter(' ', "").trim().ifEmpty { null }
+        val seconds = parseDuration(time) ?: return Command.Usage(TIMER_USAGE)
+        if (seconds !in 1..MAX_TIMER_SECONDS) return Command.Usage("timer: 1s to 24h")
+        return Command.Timer(seconds, label)
+    }
+
+    const val MAX_TIMER_SECONDS = 24 * 60 * 60
+
+    internal fun parseDuration(text: String): Int? {
+        text.toIntOrNull()?.let { return it * 60 }
+        Regex("""(\d+):(\d{2})""").matchEntire(text)?.let { m ->
+            return m.groupValues[1].toInt() * 60 + m.groupValues[2].toInt()
+        }
+        val parts = Regex("""(\d+)([hms])""").findAll(text).toList()
+        if (parts.isEmpty() || parts.joinToString("") { it.value } != text) return null
+        return parts.sumOf { m ->
+            val n = m.groupValues[1].toInt()
+            when (m.groupValues[2]) { "h" -> n * 3600; "m" -> n * 60; else -> n }
+        }
+    }
+
+    private fun percentCommand(word: String, arg: String, make: (Int?) -> Command): Command {
+        if (arg.isEmpty()) return make(null)
+        val n = arg.removeSuffix("%").trim().toIntOrNull()
+        return if (n == null || n !in 0..100) Command.Usage("usage: $word [0-100]") else make(n)
+    }
+
+    /**
+     * The text the app list should be filtered by while typing. For `rm cam`
+     * that is `cam`, so the list shows which apps the command would hit.
+     */
+    fun filterText(input: String): String = when (val c = parse(input)) {
+        is Command.Search -> c.text
+        is Command.OnApp -> c.target
+        else -> ""
+    }
+}
+
+/** Finds the one app a command names. */
+sealed interface Resolution {
+    data class Found(val app: AppEntry) : Resolution
+    data object Missing : Resolution
+    data object NotFound : Resolution
+    data class Ambiguous(val matches: List<AppEntry>) : Resolution
+}
+
+fun resolveApp(apps: List<AppEntry>, target: String): Resolution {
+    val t = target.trim()
+    if (t.isEmpty()) return Resolution.Missing
+    apps.filter { it.label.equals(t, ignoreCase = true) }.let { if (it.size == 1) return Resolution.Found(it[0]) }
+    val matches = AppFilter.filter(apps, t)
+    return when (matches.size) {
+        0 -> Resolution.NotFound
+        1 -> Resolution.Found(matches[0])
+        else -> Resolution.Ambiguous(matches)
+    }
+}
+
+/**
+ * Runs prompt lines. Returns what to print; the caller keeps the output log.
+ */
+class CommandRunner(
+    private val actions: LauncherActions,
+    /** Monotonic milliseconds, for the stopwatch. */
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
+    /** The stopwatch; the caller saves it if it should survive a restart. */
+    var stopwatch: Stopwatch = Stopwatch()
+    /** Result of running a line. [clear] means wipe the log before adding [lines]. */
+    data class Result(val lines: List<OutputLine>, val clear: Boolean = false)
+
+    fun run(input: String, apps: List<AppEntry>): Result {
+        val echo = OutputLine("> ${input.trim()}", OutputLine.Kind.ECHO)
+        return when (val c = CommandParser.parse(input)) {
+            is Command.Search -> {
+                if (c.text.isEmpty()) return Result(emptyList())
+                val top = AppFilter.filter(apps, c.text).firstOrNull()
+                if (top == null) {
+                    Result(listOf(echo, error("no app matches '${c.text}'")))
+                } else {
+                    actions.launch(top)
+                    Result(emptyList())
+                }
+            }
+            is Command.OnApp -> when (val r = resolveApp(apps, c.target)) {
+                is Resolution.Found -> Result(listOf(echo) + apply(c.verb, r.app))
+                Resolution.Missing -> Result(listOf(echo, error("${c.verb.names[0]}: missing app name (try: ${c.verb.names[0]} camera)")))
+                Resolution.NotFound -> Result(listOf(echo, error("${c.verb.names[0]}: no app matches '${c.target}'")))
+                is Resolution.Ambiguous -> Result(
+                    listOf(
+                        echo,
+                        error("${c.verb.names[0]}: '${c.target}' matches ${r.matches.size} apps: ${r.matches.take(4).joinToString(", ") { it.label }}${if (r.matches.size > 4) ", …" else ""}"),
+                        info("type more of the name, or tap the app"),
+                    ),
+                )
+            }
+            Command.Settings -> {
+                actions.openSettings()
+                Result(listOf(echo))
+            }
+            is Command.Flashlight -> when (actions.setFlashlight(c.on)) {
+                true -> Result(listOf(echo, info("flashlight: on")))
+                false -> Result(listOf(echo, info("flashlight: off")))
+                null -> Result(listOf(echo, error("flashlight: not available")))
+            }
+            is Command.Volume -> {
+                c.percent?.let(actions::setVolumePercent)
+                Result(listOf(echo, info("volume: ${actions.volumePercent()}%")))
+            }
+            is Command.Brightness -> {
+                if (c.percent == null) {
+                    Result(listOf(echo, info("brightness: ${actions.brightnessPercent()}%")))
+                } else {
+                    when (actions.setBrightnessPercent(c.percent)) {
+                        Outcome.DONE -> Result(listOf(echo, info("brightness: ${c.percent}%")))
+                        Outcome.NEEDS_PERMISSION -> Result(listOf(echo, error("brightness: allow 'Modify system settings',"), info("then run it again")))
+                    }
+                }
+            }
+            is Command.Ringer -> when (actions.setRinger(c.mode)) {
+                Outcome.DONE -> Result(listOf(echo, info("ringer: ${c.mode.name.lowercase()}")))
+                Outcome.NEEDS_PERMISSION -> Result(listOf(echo, error("ringer: allow Do Not Disturb access,"), info("then run it again")))
+            }
+            is Command.Leds -> if (c.open) {
+                if (actions.openLedSettings()) Result(listOf(echo)) else Result(listOf(echo, error("leds: no LED settings on this phone")))
+            } else {
+                val status = actions.ledStatus()
+                if (status == null) {
+                    Result(listOf(echo, error("leds: no LED settings on this phone")))
+                } else {
+                    Result(listOf(echo) + status.map { (k, v) -> info("${k.padEnd(11)} $v") } + info("'leds settings' to change"))
+                }
+            }
+            is Command.Timer -> when {
+                c.seconds == null ->
+                    if (actions.showTimers()) Result(listOf(echo)) else Result(listOf(echo, error("timer: no clock app")))
+                actions.startTimer(c.seconds, c.label) ->
+                    Result(listOf(echo, info("timer: ${formatDuration(c.seconds)}${c.label?.let { " ($it)" } ?: ""} started")))
+                else -> Result(listOf(echo, error("timer: no clock app")))
+            }
+            is Command.Alarm -> Result(listOf(echo) + runAlarm(c.action))
+            is Command.StopwatchCmd -> Result(listOf(echo) + runStopwatch(c.action))
+            is Command.Usage -> Result(listOf(echo, error(c.message)))
+            Command.Clear -> Result(emptyList(), clear = true)
+            Command.Help -> Result(listOf(echo) + HELP.map(::info))
+        }
+    }
+
+    /**
+     * Runs the typed command on a tapped app. `rm ` then tapping Camera
+     * removes Camera; with no command typed, a tap opens the app.
+     */
+    fun runOnTap(input: String, app: AppEntry): Result {
+        val c = CommandParser.parse(input)
+        if (c !is Command.OnApp) {
+            actions.launch(app)
+            return Result(emptyList())
+        }
+        val echo = OutputLine("> ${c.verb.names[0]} ${app.label}", OutputLine.Kind.ECHO)
+        return Result(listOf(echo) + apply(c.verb, app))
+    }
+
+    private fun apply(verb: AppVerb, app: AppEntry): List<OutputLine> = when (verb) {
+        AppVerb.OPEN -> {
+            actions.launch(app)
+            emptyList()
+        }
+        AppVerb.INFO -> {
+            actions.showInfo(app)
+            emptyList()
+        }
+        AppVerb.REMOVE -> if (!app.removable) {
+            listOf(error("rm: cannot remove '${app.label}': system app"))
+        } else {
+            actions.uninstall(app)
+            listOf(info("rm: asked Android to remove '${app.label}', confirm on screen"))
+        }
+    }
+
+    private fun runAlarm(action: AlarmAction): List<OutputLine> {
+        val noClock = listOf(error("alarm: no clock app"))
+        return when (action) {
+            AlarmAction.ShowNext -> {
+                val next = actions.nextAlarm()
+                listOf(info(if (next == null) "alarm: none set" else "next: ${AlarmParser.formatNext(next)}"), info("'alarm list' to see all"))
+            }
+            AlarmAction.Help -> AlarmParser.HELP.map(::info)
+            AlarmAction.List -> if (actions.showAlarms()) emptyList() else noClock
+            AlarmAction.Snooze -> if (actions.snoozeAlarm()) emptyList() else noClock
+            is AlarmAction.Set -> {
+                val s = action.spec
+                if (!actions.setAlarm(s)) return noClock
+                val repeat = if (s.days.isEmpty()) "once" else AlarmParser.formatDays(s.days)
+                listOf(info("alarm: ${AlarmParser.formatTime(s.hour, s.minute)} $repeat${s.label?.let { " ($it)" } ?: ""}"))
+            }
+            is AlarmAction.Off -> if (actions.dismissAlarm(action.target)) {
+                listOf(info("alarm: asked Clock to turn it off"))
+            } else {
+                noClock
+            }
+        }
+    }
+
+    private fun runStopwatch(action: StopwatchAction?): List<OutputLine> {
+        val now = clock()
+        val sw = stopwatch
+        return when (action) {
+            null -> if (sw.isReset) {
+                listOf(info("stopwatch: 0:00.0 (sw start)"))
+            } else {
+                listOf(info("stopwatch: ${Stopwatch.format(sw.elapsed(now))}${if (sw.isRunning) "" else " stopped"}")) +
+                    sw.laps.mapIndexed { i, t -> info("  lap ${i + 1}  ${Stopwatch.format(t)}") }.takeLast(5)
+            }
+            StopwatchAction.START -> {
+                stopwatch = sw.start(now)
+                listOf(info(if (sw.isRunning) "stopwatch: already running" else "stopwatch: started"))
+            }
+            StopwatchAction.STOP -> {
+                stopwatch = sw.stop(now)
+                listOf(info(if (sw.isRunning) "stopwatch: ${Stopwatch.format(stopwatch.elapsed(now))}" else "stopwatch: not running"))
+            }
+            StopwatchAction.LAP -> if (!sw.isRunning) {
+                listOf(error("stopwatch: not running"))
+            } else {
+                stopwatch = sw.lap(now)
+                listOf(info("  lap ${stopwatch.laps.size}  ${Stopwatch.format(stopwatch.laps.last())}"))
+            }
+            StopwatchAction.RESET -> {
+                stopwatch = sw.reset()
+                listOf(info("stopwatch: reset"))
+            }
+        }
+    }
+
+    private fun info(text: String) = OutputLine(text, OutputLine.Kind.INFO)
+    private fun error(text: String) = OutputLine(text, OutputLine.Kind.ERROR)
+
+    companion object {
+        /** Kept to 22 characters so each line fits the Jelly Star's screen. */
+        val HELP = listOf(
+            "<text>     find+enter",
+            "open <app> open app",
+            "rm <app>   uninstall",
+            "info <app> app info",
+            "flashlight [on|off]",
+            "volume     [0-100]",
+            "brightness [0-100]",
+            "silence    [on|off]",
+            "vibrate    [on|off]",
+            "timer      5m [label]",
+            "alarm      alarm help",
+            "sw         stopwatch",
+            "leds       [settings]",
+            "settings   android",
+            "clear      clear log",
+            "help       this list",
+        )
+    }
+}
+
+/** `1h 30m`, `5m`, `1m 30s`, `45s`. */
+fun formatDuration(seconds: Int): String {
+    val h = seconds / 3600
+    val m = seconds % 3600 / 60
+    val s = seconds % 60
+    return listOfNotNull(h.takeIf { it > 0 }?.let { "${it}h" }, m.takeIf { it > 0 }?.let { "${it}m" }, s.takeIf { it > 0 }?.let { "${it}s" })
+        .joinToString(" ")
+}
