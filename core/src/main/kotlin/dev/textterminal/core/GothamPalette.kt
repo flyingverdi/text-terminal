@@ -21,4 +21,11 @@ object GothamPalette {
     const val BLUE = 0x195466
     const val CYAN = 0x33859E
     const val GREEN = 0x2AA889
+
+    /**
+     * Not part of Gotham: a stronger purple for the row markers, because
+     * Gotham's MAGENTA reads as grey-lavender on the phone. About 5:1 contrast
+     * on BACKGROUND.
+     */
+    const val PURPLE = 0xA06BD6
 }

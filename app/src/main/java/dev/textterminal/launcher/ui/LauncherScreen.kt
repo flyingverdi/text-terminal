@@ -109,7 +109,7 @@ fun LauncherScreen(
 }
 
 /** Accent colours for the row markers, stepped through in order, one per letter group. */
-private val RowAccents = listOf(Gotham.red, Gotham.orange, Gotham.yellow, Gotham.green, Gotham.cyan, Gotham.magenta)
+private val RowAccents = listOf(Gotham.red, Gotham.orange, Gotham.yellow, Gotham.green, Gotham.cyan, Gotham.purple)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
