@@ -11,6 +11,38 @@ private class FakeActions : LauncherActions {
     override fun uninstall(app: AppEntry) { calls += "uninstall ${app.label}" }
     override fun showInfo(app: AppEntry) { calls += "info ${app.label}" }
     override fun openSettings() { calls += "settings" }
+
+    var torch: Boolean? = false
+    var volume = 30
+    var brightness = 50
+    var needsPermission = false
+
+    override fun setFlashlight(on: Boolean?): Boolean? {
+        torch = torch?.let { on ?: !it }
+        calls += "flashlight $torch"
+        return torch
+    }
+    override fun volumePercent() = volume
+    override fun setVolumePercent(percent: Int) { volume = percent; calls += "volume $percent" }
+    override fun brightnessPercent() = brightness
+    override fun setBrightnessPercent(percent: Int): Outcome {
+        if (needsPermission) return Outcome.NEEDS_PERMISSION
+        brightness = percent
+        calls += "brightness $percent"
+        return Outcome.DONE
+    }
+    override fun setRinger(mode: RingerMode): Outcome {
+        if (needsPermission) return Outcome.NEEDS_PERMISSION
+        calls += "ringer $mode"
+        return Outcome.DONE
+    }
+
+    var leds: List<Pair<String, String>>? = listOf("always on" to "off", "brightness" to "10")
+    override fun ledStatus() = leds
+    override fun openLedSettings(): Boolean {
+        calls += "led settings"
+        return leds != null
+    }
 }
 
 private fun app(label: String, removable: Boolean = true) = AppEntry(label, "pkg.$label", "Main", removable)
@@ -62,6 +94,56 @@ class CommandParserTest {
         assertEquals("cam", CommandParser.filterText("rm cam"))
         assertEquals("cam", CommandParser.filterText("cam"))
         assertEquals("", CommandParser.filterText("help"))
+    }
+}
+
+class DeviceCommandParserTest {
+    private fun p(s: String) = CommandParser.parse(s)
+
+    @Test
+    fun flashlight() {
+        assertEquals(Command.Flashlight(null), p("flashlight"))
+        assertEquals(Command.Flashlight(true), p("flashlight on"))
+        assertEquals(Command.Flashlight(false), p("torch OFF"))
+        assertIs<Command.Usage>(p("flashlight blue"))
+    }
+
+    @Test
+    fun percentages() {
+        assertEquals(Command.Volume(40), p("volume 40"))
+        assertEquals(Command.Volume(40), p("vol 40%"))
+        assertEquals(Command.Volume(null), p("volume"))
+        assertEquals(Command.Brightness(0), p("brightness 0"))
+        assertEquals(Command.Brightness(100), p("brightness 100"))
+    }
+
+    @Test
+    fun badPercentagesShowUsage() {
+        assertEquals(Command.Usage("usage: volume [0-100]"), p("volume 101"))
+        assertEquals(Command.Usage("usage: brightness [0-100]"), p("brightness -5"))
+        assertEquals(Command.Usage("usage: volume [0-100]"), p("volume loud"))
+    }
+
+    @Test
+    fun ringerModes() {
+        assertEquals(Command.Ringer(RingerMode.SILENT), p("silence"))
+        assertEquals(Command.Ringer(RingerMode.SILENT), p("mute on"))
+        assertEquals(Command.Ringer(RingerMode.NORMAL), p("silence off"))
+        assertEquals(Command.Ringer(RingerMode.VIBRATE), p("vibrate"))
+        assertEquals(Command.Ringer(RingerMode.VIBRATE), p("vibrate on"))
+        assertEquals(Command.Ringer(RingerMode.NORMAL), p("vibrate off"))
+    }
+
+    @Test
+    fun leds() {
+        assertEquals(Command.Leds(open = false), p("leds"))
+        assertEquals(Command.Leds(open = true), p("led settings"))
+        assertIs<Command.Usage>(p("leds rainbow"))
+    }
+
+    @Test
+    fun deviceCommandsShowTheFullList() {
+        assertEquals("", CommandParser.filterText("volume 40"))
     }
 }
 
@@ -162,6 +244,79 @@ class CommandRunnerTest {
     fun settingsOpensAndroidSettings() {
         runner.run("settings", apps)
         assertEquals(listOf("settings"), actions.calls)
+    }
+
+    @Test
+    fun flashlightTogglesAndReports() {
+        assertEquals("flashlight: on", texts(runner.run("flashlight", apps)).last())
+        assertEquals("flashlight: off", texts(runner.run("flashlight", apps)).last())
+        assertEquals("flashlight: on", texts(runner.run("flashlight on", apps)).last())
+    }
+
+    @Test
+    fun flashlightMissing() {
+        actions.torch = null
+        assertEquals("flashlight: not available", texts(runner.run("flashlight", apps)).last())
+    }
+
+    @Test
+    fun volumeSetsAndReports() {
+        assertEquals("volume: 30%", texts(runner.run("volume", apps)).last())
+        assertEquals("volume: 70%", texts(runner.run("volume 70", apps)).last())
+        assertEquals(listOf("volume 70"), actions.calls)
+    }
+
+    @Test
+    fun brightnessSetsAndReports() {
+        assertEquals("brightness: 50%", texts(runner.run("brightness", apps)).last())
+        assertEquals("brightness: 20%", texts(runner.run("brightness 20", apps)).last())
+    }
+
+    @Test
+    fun brightnessExplainsTheOneTimePermission() {
+        actions.needsPermission = true
+        val r = runner.run("brightness 20", apps)
+        assertEquals(listOf("> brightness 20", "brightness: allow 'Modify system settings',", "then run it again"), texts(r))
+        assertEquals(OutputLine.Kind.ERROR, r.lines[1].kind)
+    }
+
+    @Test
+    fun ringerCommands() {
+        assertEquals("ringer: silent", texts(runner.run("silence", apps)).last())
+        assertEquals("ringer: vibrate", texts(runner.run("vibrate on", apps)).last())
+        assertEquals("ringer: normal", texts(runner.run("vibrate off", apps)).last())
+    }
+
+    @Test
+    fun ringerExplainsDoNotDisturbAccess() {
+        actions.needsPermission = true
+        assertEquals("ringer: allow Do Not Disturb access,", texts(runner.run("silence", apps))[1])
+    }
+
+    @Test
+    fun usageErrorsAreShown() {
+        val r = runner.run("volume 300", apps)
+        assertEquals("usage: volume [0-100]", texts(r).last())
+        assertEquals(OutputLine.Kind.ERROR, r.lines.last().kind)
+    }
+
+    @Test
+    fun ledsShowsStatus() {
+        val r = runner.run("leds", apps)
+        assertEquals(listOf("> leds", "always on   off", "brightness  10", "'leds settings' to change"), texts(r))
+    }
+
+    @Test
+    fun ledsSettingsOpensTheLedApp() {
+        runner.run("leds settings", apps)
+        assertEquals(listOf("led settings"), actions.calls)
+    }
+
+    @Test
+    fun ledsOnAPhoneWithoutThem() {
+        actions.leds = null
+        assertEquals("leds: no LED settings on this phone", texts(runner.run("leds", apps)).last())
+        assertEquals("leds: no LED settings on this phone", texts(runner.run("leds settings", apps)).last())
     }
 
     @Test

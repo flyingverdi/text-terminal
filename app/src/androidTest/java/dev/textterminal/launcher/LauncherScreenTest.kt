@@ -10,6 +10,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.textterminal.core.AppEntry
 import dev.textterminal.core.CommandRunner
+import dev.textterminal.core.Outcome
+import dev.textterminal.core.RingerMode
 import dev.textterminal.launcher.ui.LauncherRoute
 import dev.textterminal.launcher.ui.Tags
 import dev.textterminal.launcher.ui.TerminalTheme
@@ -29,6 +31,14 @@ private class FakeAppSource(private val apps: List<AppEntry>) : AppSource {
     override fun uninstall(app: AppEntry) { calls += "uninstall ${app.label}" }
     override fun showInfo(app: AppEntry) { calls += "info ${app.label}" }
     override fun openSettings() { calls += "settings" }
+    override fun setFlashlight(on: Boolean?): Boolean? { calls += "flashlight $on"; return on ?: true }
+    override fun volumePercent() = 50
+    override fun setVolumePercent(percent: Int) { calls += "volume $percent" }
+    override fun brightnessPercent() = 50
+    override fun setBrightnessPercent(percent: Int): Outcome { calls += "brightness $percent"; return Outcome.DONE }
+    override fun setRinger(mode: RingerMode): Outcome { calls += "ringer $mode"; return Outcome.DONE }
+    override fun ledStatus() = listOf("always on" to "off")
+    override fun openLedSettings(): Boolean { calls += "led settings"; return true }
 }
 
 @RunWith(AndroidJUnit4::class)
@@ -145,6 +155,17 @@ class LauncherScreenTest {
         enter()
         assertEquals(emptyList<String>(), source.calls)
         rule.onNodeWithText("rm: cannot remove 'Phone': system app").assertIsDisplayed()
+    }
+
+    @Test
+    fun phoneCommandsReachTheSource() {
+        show()
+        listOf("flashlight on", "volume 40", "brightness 20", "vibrate on").forEach {
+            type(it)
+            enter()
+        }
+        assertEquals(listOf("flashlight true", "volume 40", "brightness 20", "ringer VIBRATE"), source.calls)
+        rule.onNodeWithText("ringer: vibrate").assertIsDisplayed()
     }
 
     @Test

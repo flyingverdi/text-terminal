@@ -77,7 +77,7 @@ class LauncherViewModel(
     }
 
     companion object {
-        /** Enough for the help text; keeps most of the small screen for apps. */
-        const val MAX_OUTPUT_LINES = 9
+        /** Enough for the help text plus its echo line. */
+        const val MAX_OUTPUT_LINES = 14
     }
 }

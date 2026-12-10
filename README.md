@@ -28,6 +28,12 @@ Type at the `>` prompt. Anything that isn't a command filters the list, and Ente
 | `open <app>` | Open an app |
 | `rm <app>` / `uninstall <app>` | Uninstall an app. Android shows its own confirmation; system apps are refused. |
 | `info <app>` | Android's App info page |
+| `flashlight [on\|off]` | Flashlight; no argument toggles |
+| `volume [0-100]` | Media volume; no number shows the current level |
+| `brightness [0-100]` | Screen brightness (turns adaptive brightness off). Asks once for "Modify system settings". |
+| `silence [on\|off]` | Silent ringer. Asks once for Do Not Disturb access. |
+| `vibrate [on\|off]` | Vibrate-only ringer; `off` goes back to normal |
+| `leds [settings]` | Shows the Jelly Star's rear LED settings; `leds settings` opens Unihertz's LED app to change them |
 | `settings` | Android settings |
 | `clear` | Clear the output |
 | `help` | List the commands |

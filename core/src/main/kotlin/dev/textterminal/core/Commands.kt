@@ -11,6 +11,39 @@ interface LauncherActions {
     fun uninstall(app: AppEntry)
     fun showInfo(app: AppEntry)
     fun openSettings()
+
+    /** Turns the flashlight on or off; null toggles. Returns the new state, or null if there is no flashlight. */
+    fun setFlashlight(on: Boolean?): Boolean?
+
+    /** Media volume, 0 to 100. */
+    fun volumePercent(): Int
+    fun setVolumePercent(percent: Int)
+
+    /** Screen brightness, 0 to 100. Setting it turns adaptive brightness off. */
+    fun brightnessPercent(): Int
+    fun setBrightnessPercent(percent: Int): Outcome
+
+    fun setRinger(mode: RingerMode): Outcome
+
+    /**
+     * The Jelly Star's rear LED settings as short name/value pairs, or null on
+     * phones without them. Reading needs no permission; changing them is
+     * reserved for the phone's own LED app.
+     */
+    fun ledStatus(): List<Pair<String, String>>?
+
+    /** Opens the phone's own LED settings screen. False if there is none. */
+    fun openLedSettings(): Boolean
+}
+
+enum class RingerMode { NORMAL, VIBRATE, SILENT }
+
+/** Result of a phone setting change that may need a one-time permission. */
+enum class Outcome {
+    DONE,
+
+    /** Android needs the user to allow it once; the grant screen has been opened. */
+    NEEDS_PERMISSION,
 }
 
 /** One line printed above the prompt. */
@@ -27,6 +60,21 @@ sealed interface Command {
     data class OnApp(val verb: AppVerb, val target: String) : Command
 
     data object Settings : Command
+
+    /** `flashlight`, `flashlight on`, `flashlight off`; [on] is null to toggle. */
+    data class Flashlight(val on: Boolean?) : Command
+
+    /** `volume` reports; `volume 40` sets. Null [percent] means report. */
+    data class Volume(val percent: Int?) : Command
+    data class Brightness(val percent: Int?) : Command
+
+    data class Ringer(val mode: RingerMode) : Command
+
+    /** `leds` shows the rear LED settings; `leds settings` opens the LED app. */
+    data class Leds(val open: Boolean) : Command
+
+    /** A known command used wrongly, such as `volume loud`. */
+    data class Usage(val message: String) : Command
     data object Clear : Command
     data object Help : Command
 }
@@ -52,7 +100,44 @@ object CommandParser {
         val rest = text.substringAfter(' ', missingDelimiterValue = "").trim()
         verbs[word]?.let { return Command.OnApp(it, rest) }
         if (rest.isEmpty()) noArg[word]?.let { return it }
+        parseDevice(word, rest.lowercase())?.let { return it }
         return Command.Search(text)
+    }
+
+    private val onWords = setOf("on", "1", "yes")
+    private val offWords = setOf("off", "0", "no")
+
+    private fun parseDevice(word: String, arg: String): Command? = when (word) {
+        "flashlight", "torch" -> when {
+            arg.isEmpty() -> Command.Flashlight(null)
+            arg in onWords -> Command.Flashlight(true)
+            arg in offWords -> Command.Flashlight(false)
+            else -> Command.Usage("usage: $word [on|off]")
+        }
+        "volume", "vol" -> percentCommand(word, arg) { Command.Volume(it) }
+        "brightness" -> percentCommand(word, arg) { Command.Brightness(it) }
+        "silence", "mute" -> when {
+            arg.isEmpty() || arg in onWords -> Command.Ringer(RingerMode.SILENT)
+            arg in offWords -> Command.Ringer(RingerMode.NORMAL)
+            else -> Command.Usage("usage: $word [on|off]")
+        }
+        "vibrate" -> when {
+            arg.isEmpty() || arg in onWords -> Command.Ringer(RingerMode.VIBRATE)
+            arg in offWords -> Command.Ringer(RingerMode.NORMAL)
+            else -> Command.Usage("usage: vibrate [on|off]")
+        }
+        "leds", "led" -> when (arg) {
+            "" -> Command.Leds(open = false)
+            "settings", "set", "open" -> Command.Leds(open = true)
+            else -> Command.Usage("usage: leds [settings]")
+        }
+        else -> null
+    }
+
+    private fun percentCommand(word: String, arg: String, make: (Int?) -> Command): Command {
+        if (arg.isEmpty()) return make(null)
+        val n = arg.removeSuffix("%").trim().toIntOrNull()
+        return if (n == null || n !in 0..100) Command.Usage("usage: $word [0-100]") else make(n)
     }
 
     /**
@@ -122,6 +207,40 @@ class CommandRunner(private val actions: LauncherActions) {
                 actions.openSettings()
                 Result(listOf(echo))
             }
+            is Command.Flashlight -> when (actions.setFlashlight(c.on)) {
+                true -> Result(listOf(echo, info("flashlight: on")))
+                false -> Result(listOf(echo, info("flashlight: off")))
+                null -> Result(listOf(echo, error("flashlight: not available")))
+            }
+            is Command.Volume -> {
+                c.percent?.let(actions::setVolumePercent)
+                Result(listOf(echo, info("volume: ${actions.volumePercent()}%")))
+            }
+            is Command.Brightness -> {
+                if (c.percent == null) {
+                    Result(listOf(echo, info("brightness: ${actions.brightnessPercent()}%")))
+                } else {
+                    when (actions.setBrightnessPercent(c.percent)) {
+                        Outcome.DONE -> Result(listOf(echo, info("brightness: ${c.percent}%")))
+                        Outcome.NEEDS_PERMISSION -> Result(listOf(echo, error("brightness: allow 'Modify system settings',"), info("then run it again")))
+                    }
+                }
+            }
+            is Command.Ringer -> when (actions.setRinger(c.mode)) {
+                Outcome.DONE -> Result(listOf(echo, info("ringer: ${c.mode.name.lowercase()}")))
+                Outcome.NEEDS_PERMISSION -> Result(listOf(echo, error("ringer: allow Do Not Disturb access,"), info("then run it again")))
+            }
+            is Command.Leds -> if (c.open) {
+                if (actions.openLedSettings()) Result(listOf(echo)) else Result(listOf(echo, error("leds: no LED settings on this phone")))
+            } else {
+                val status = actions.ledStatus()
+                if (status == null) {
+                    Result(listOf(echo, error("leds: no LED settings on this phone")))
+                } else {
+                    Result(listOf(echo) + status.map { (k, v) -> info("${k.padEnd(11)} $v") } + info("'leds settings' to change"))
+                }
+            }
+            is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
             Command.Help -> Result(listOf(echo) + HELP.map(::info))
         }
@@ -168,10 +287,15 @@ class CommandRunner(private val actions: LauncherActions) {
             "open <app>  open an app",
             "rm <app>    uninstall an app",
             "info <app>  app info page",
+            "flashlight [on|off]",
+            "volume [0-100]",
+            "brightness [0-100]",
+            "silence [on|off]",
+            "vibrate [on|off]",
+            "leds [settings]  rear LEDs",
             "settings    android settings",
             "clear       clear output",
             "help        this help",
-            "tip: 'rm ' then tap an app",
         )
     }
 }

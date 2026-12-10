@@ -5,12 +5,19 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.app.NotificationManager
+import kotlin.math.roundToInt
 import android.net.Uri
 import android.os.Process
 import android.os.UserHandle
 import android.provider.Settings
 import dev.textterminal.core.AppEntry
 import dev.textterminal.core.LauncherActions
+import dev.textterminal.core.Outcome
+import dev.textterminal.core.RingerMode
 
 /** Where the launcher gets its app list from, and how it acts on apps. Swapped for a fake in tests. */
 interface AppSource : LauncherActions {
@@ -58,8 +65,134 @@ class LauncherAppsSource(private val context: Context) : AppSource {
         start(Intent(Settings.ACTION_SETTINGS))
     }
 
+    // --- Phone controls -------------------------------------------------
+
+    private val camera = context.getSystemService(CameraManager::class.java)
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private val notifications = context.getSystemService(NotificationManager::class.java)
+
+    /** The back camera that has a flash, if any. */
+    private val torchCameraId: String? by lazy {
+        camera.cameraIdList.firstOrNull { id ->
+            camera.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+        }
+    }
+
+    // Android tells us when the torch changes, including from quick settings,
+    // so "flashlight" with no argument toggles from the real state.
+    @Volatile private var torchOn = false
+    private val torchCallback by lazy {
+        object : CameraManager.TorchCallback() {
+            override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+                if (cameraId == torchCameraId) torchOn = enabled
+            }
+        }.also { camera.registerTorchCallback(it, null) }
+    }
+
+    override fun setFlashlight(on: Boolean?): Boolean? {
+        val id = torchCameraId ?: return null
+        torchCallback
+        val target = on ?: !torchOn
+        return try {
+            camera.setTorchMode(id, target)
+            torchOn = target
+            target
+        } catch (e: android.hardware.camera2.CameraAccessException) {
+            // The camera is in use by another app.
+            null
+        }
+    }
+
+    override fun volumePercent(): Int {
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        return (audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100f / max).roundToInt()
+    }
+
+    override fun setVolumePercent(percent: Int) {
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (percent * max / 100f).roundToInt(), AudioManager.FLAG_SHOW_UI)
+    }
+
+    override fun brightnessPercent(): Int {
+        val raw = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+        return (raw * 100f / 255).roundToInt()
+    }
+
+    /** Needs the one-time "Modify system settings" grant (WRITE_SETTINGS). */
+    override fun setBrightnessPercent(percent: Int): Outcome {
+        if (!Settings.System.canWrite(context)) {
+            start(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+            return Outcome.NEEDS_PERMISSION
+        }
+        val resolver = context.contentResolver
+        Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+        Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, (percent * 255 / 100f).roundToInt().coerceIn(1, 255))
+        return Outcome.DONE
+    }
+
+    /** Silent mode, and leaving it, need Do Not Disturb access. */
+    override fun setRinger(mode: RingerMode): Outcome {
+        val android = when (mode) {
+            RingerMode.NORMAL -> AudioManager.RINGER_MODE_NORMAL
+            RingerMode.VIBRATE -> AudioManager.RINGER_MODE_VIBRATE
+            RingerMode.SILENT -> AudioManager.RINGER_MODE_SILENT
+        }
+        return try {
+            audio.ringerMode = android
+            Outcome.DONE
+        } catch (e: SecurityException) {
+            if (!notifications.isNotificationPolicyAccessGranted) {
+                start(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+            }
+            Outcome.NEEDS_PERMISSION
+        }
+    }
+
+    // --- Jelly Star rear LEDs ("LED belt") --------------------------------
+    // Unihertz keeps the LED state in Settings.System keys that any app can
+    // read but only their system apps can change, so `leds` shows the state
+    // and `leds settings` opens their LED settings screen.
+
+    private val ledKeys = listOf(
+        "always on" to "led_belt_always_on_enabled",
+        "brightness" to "led_belt_brightness",
+        "charging" to "led_belt_charging_enabled",
+        "effects" to "led_belt_effect_enabled",
+        "music" to "led_belt_effect_music_enabled",
+    )
+
+    override fun ledStatus(): List<Pair<String, String>>? {
+        val resolver = context.contentResolver
+        val values = ledKeys.map { (name, key) -> name to Settings.System.getString(resolver, key) }
+        if (values.all { it.second == null }) return null
+        return values.map { (name, v) ->
+            name to when {
+                v == null -> "?"
+                name == "brightness" -> v
+                v == "1" -> "on"
+                v == "0" -> "off"
+                else -> v
+            }
+        }
+    }
+
+    override fun openLedSettings(): Boolean {
+        val intent = Intent(Intent.ACTION_MAIN).setComponent(ComponentName(LED_SETTINGS_PACKAGE, LED_SETTINGS_ACTIVITY))
+        return try {
+            start(intent)
+            true
+        } catch (e: android.content.ActivityNotFoundException) {
+            false
+        }
+    }
+
     private fun start(intent: Intent) {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private companion object {
+        const val LED_SETTINGS_PACKAGE = "com.agui.ledsettings"
+        const val LED_SETTINGS_ACTIVITY = "com.agui.ledsettings.LedSettingsActivity"
     }
 
     override fun watch(onChange: () -> Unit): () -> Unit {
