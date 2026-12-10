@@ -51,7 +51,7 @@ class LauncherScreenTest {
     fun showsClockAndDate() {
         show()
         rule.onNodeWithTag(Tags.CLOCK).assertIsDisplayed()
-        rule.onNodeWithText("[23:07] 12/09/2026").assertIsDisplayed()
+        rule.onNodeWithText("[11:07 PM] 12/09/2026").assertIsDisplayed()
     }
 
     @Test

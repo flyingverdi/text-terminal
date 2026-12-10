@@ -103,7 +103,7 @@ private fun AppRow(app: AppEntry, onLaunch: (AppEntry) -> Unit, onLongPress: (Ap
 @Composable
 private fun PromptLine(query: String, onQueryChange: (String) -> Unit, onSubmit: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        Text("$ ", style = TerminalText, color = Gotham.yellow)
+        Text("> ", style = TerminalText, color = Gotham.yellow)
         BasicTextField(
             value = query,
             onValueChange = onQueryChange,

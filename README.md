@@ -4,20 +4,20 @@ A terminal-style, text-only home screen for Android 16 on the Unihertz Jelly Sta
 Apps are listed alphabetically as text, using the [Gotham](https://terminalcolors.com/themes/gotham/default/) colour scheme.
 
 ```
-[23:07] 12/09/2026
+[11:07 PM] 12/09/2026
 # 42 apps
 > Calculator
 > Camera
 > Clock
-$ cam_
+> cam_
 ```
 
 ## What works now
 
 - Alphabetical app list (locale-aware, case-insensitive), updated live when apps are installed or removed.
 - Tap to open an app, long-press for its App info page.
-- Type at the `$` prompt to filter; Enter opens the top match. Pressing Home clears the prompt.
-- 24-hour clock and mm/dd/yyyy date.
+- Type at the `>` prompt to filter; Enter opens the top match. Pressing Home clears the prompt.
+- 12-hour clock with AM/PM and mm/dd/yyyy date.
 
 ## Power use
 
