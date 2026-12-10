@@ -25,11 +25,11 @@ Two lines under the clock, e.g.
 
 ```
 ☁ 34°F pt cloudy rh62%
-☂ 40% .02in rain ↙8mph
+☂ 40% .02in 8mph NE
 ```
 
 Sky symbol, temperature, conditions and humidity; then today's chance of
-precipitation, amount and type, and the wind (the arrow points where it blows).
+precipitation (☂ rain, ❄ snow, both for a mix) and amount, and the wind speed and the direction it comes from.
 `weather` prints the details, `weather refresh` fetches now.
 
 - Data: [Open-Meteo](https://open-meteo.com), free with no API key or account.

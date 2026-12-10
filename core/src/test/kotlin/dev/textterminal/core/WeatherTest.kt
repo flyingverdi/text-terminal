@@ -21,36 +21,46 @@ class WeatherFormatTest {
     @Test
     fun headerLines() {
         assertEquals("☁︎ 34°F pt cloudy rh62%", WeatherFormat.line1(sample()))
-        assertEquals("☂︎ 40% .02in rain ↙8mph", WeatherFormat.line2(sample()))
+        assertEquals("☂︎ 40% .02in 8mph NE", WeatherFormat.line2(sample()))
+    }
+
+    @Test
+    fun wettestLongestLineStillFits() {
+        val w = sample(code = 99, amount = 1.25, type = PrecipType.MIX).copy(temperature = -12.0, humidity = 100, windSpeed = 45.0, windFrom = 22.5)
+        // U+FE0E takes no space on screen.
+        fun visible(s: String) = s.replace("\uFE0E", "").length
+        assertTrue(visible(WeatherFormat.line1(w)) <= 26, WeatherFormat.line1(w))
+        assertTrue(visible(WeatherFormat.line2(w.copy(precipChance = 100))) <= 26, WeatherFormat.line2(w))
+    }
+
+    @Test
+    fun precipSymbolShowsTheType() {
+        assertTrue(WeatherFormat.line2(sample(type = PrecipType.SNOW)).startsWith("❄"))
+        assertTrue(WeatherFormat.line2(sample(type = PrecipType.MIX)).startsWith("☂\uFE0E❄"))
     }
 
     @Test
     fun dryDayLeavesOutTheAmount() {
-        assertEquals("☂︎ 0% ↙8mph", WeatherFormat.line2(sample(precipChance = 0, amount = 0.0)))
+        assertEquals("☂︎ 0% 8mph NE", WeatherFormat.line2(sample(precipChance = 0, amount = 0.0)))
     }
 
     @Test
     fun unknownChance() {
-        assertEquals("☂︎ ?% ↙8mph", WeatherFormat.line2(sample(precipChance = null, amount = 0.0)))
+        assertEquals("☂︎ ?% 8mph NE", WeatherFormat.line2(sample(precipChance = null, amount = 0.0)))
     }
 
     @Test
     fun metric() {
         val w = sample(units = Units.METRIC, amount = 0.4)
-        assertEquals("☂︎ 40% 0.4mm rain ↙8km/h", WeatherFormat.line2(w))
+        assertEquals("☂︎ 40% 0.4mm 8km/h NE", WeatherFormat.line2(w))
     }
 
     @Test
-    fun compassAndArrows() {
+    fun compass() {
         assertEquals("N", WeatherFormat.compass(0.0))
         assertEquals("N", WeatherFormat.compass(355.0))
         assertEquals("NE", WeatherFormat.compass(45.0))
         assertEquals("WSW", WeatherFormat.compass(247.5))
-        // Wind from the north blows south.
-        assertEquals("↓", WeatherFormat.arrow(0.0))
-        assertEquals("↙", WeatherFormat.arrow(45.0))
-        assertEquals("↑", WeatherFormat.arrow(180.0))
-        assertEquals("→", WeatherFormat.arrow(270.0))
     }
 
     @Test

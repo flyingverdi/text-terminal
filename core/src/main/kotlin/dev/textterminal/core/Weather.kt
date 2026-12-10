@@ -95,13 +95,9 @@ object WeatherFormat {
     private val compassPoints = listOf(
         "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
     )
-    private val arrows = listOf("↑", "↗", "→", "↘", "↓", "↙", "←", "↖")
 
     /** Where the wind comes from, as a 16-point compass name. */
     fun compass(fromDegrees: Double): String = compassPoints[(((fromDegrees % 360 + 360) % 360) / 22.5).roundToInt() % 16]
-
-    /** An arrow pointing where the wind is going (the opposite of where it comes from). */
-    fun arrow(fromDegrees: Double): String = arrows[((((fromDegrees + 180) % 360 + 360) % 360) / 45).roundToInt() % 8]
 
     fun amount(value: Double, units: Units): String = when (units) {
         Units.IMPERIAL -> String.format(Locale.US, "%.2f", value).removePrefix("0") + "in"
@@ -114,11 +110,22 @@ object WeatherFormat {
     /** `☁ 34°F pt cloudy rh62%` */
     fun line1(w: Weather): String = "${WeatherCodes.symbol(w.code, w.isDay)} ${temp(w)} ${WeatherCodes.describe(w.code)} rh${w.humidity}%"
 
-    /** `☂ 40% .02in rain ↙8mph` */
+    /**
+     * `☂ 40% .02in 8mph NE`. The symbol gives the precipitation type (☂ rain,
+     * ❄ snow, both for a mix), which keeps the line inside the screen. The wind
+     * is named by where it comes from, as forecasts do; arrows were drawn from
+     * a fallback font and looked small.
+     */
     fun line2(w: Weather): String {
         val chance = w.precipChance?.let { "$it%" } ?: "?%"
-        val precip = if (w.precipAmount > 0) " ${amount(w.precipAmount, w.units)} ${w.precipType.word}" else ""
-        return "☂︎ $chance$precip ${arrow(w.windFrom)}${speed(w)}"
+        val precip = if (w.precipAmount > 0) " ${amount(w.precipAmount, w.units)}" else ""
+        return "${precipSymbol(w.precipType)} $chance$precip ${speed(w)} ${compass(w.windFrom)}"
+    }
+
+    fun precipSymbol(type: PrecipType): String = when (type) {
+        PrecipType.RAIN -> "☂\uFE0E"
+        PrecipType.SNOW -> "❄\uFE0E"
+        PrecipType.MIX -> "☂\uFE0E❄\uFE0E"
     }
 
     private val timeFormat = DateTimeFormatter.ofPattern("hh:mm a", Locale.US)
