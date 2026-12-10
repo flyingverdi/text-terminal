@@ -43,6 +43,21 @@ interface LauncherActions {
 
     /** Opens the Clock app's timers. False if there is none. */
     fun showTimers(): Boolean
+
+    /** The next alarm any app has set, in local time, or null. */
+    fun nextAlarm(): java.time.LocalDateTime?
+
+    /** Asks the Clock app to add an alarm without opening it. False if there is no clock app. */
+    fun setAlarm(spec: AlarmSpec): Boolean
+
+    /** Opens the Clock app's alarm list, where alarms can be edited. */
+    fun showAlarms(): Boolean
+
+    /** Asks the Clock app to turn off an alarm. It may ask which one if several match. */
+    fun dismissAlarm(target: AlarmTarget): Boolean
+
+    /** Snoozes the alarm that is ringing now. */
+    fun snoozeAlarm(): Boolean
 }
 
 enum class StopwatchAction { START, STOP, LAP, RESET }
@@ -90,6 +105,8 @@ sealed interface Command {
     /** `sw`, `sw start|stop|lap|reset`. Null [action] shows the time. */
     data class StopwatchCmd(val action: StopwatchAction?) : Command
 
+    data class Alarm(val action: AlarmAction) : Command
+
     /** A known command used wrongly, such as `volume loud`. */
     data class Usage(val message: String) : Command
     data object Clear : Command
@@ -118,6 +135,7 @@ object CommandParser {
         verbs[word]?.let { return Command.OnApp(it, rest) }
         if (rest.isEmpty()) noArg[word]?.let { return it }
         if (word == "timer") return parseTimer(rest)
+        if (word == "alarm" || word == "alarms") return AlarmParser.parse(rest)
         parseDevice(word, rest.lowercase())?.let { return it }
         return Command.Search(text)
     }
@@ -306,6 +324,7 @@ class CommandRunner(
                     Result(listOf(echo, info("timer: ${formatDuration(c.seconds)}${c.label?.let { " ($it)" } ?: ""} started")))
                 else -> Result(listOf(echo, error("timer: no clock app")))
             }
+            is Command.Alarm -> Result(listOf(echo) + runAlarm(c.action))
             is Command.StopwatchCmd -> Result(listOf(echo) + runStopwatch(c.action))
             is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
@@ -341,6 +360,30 @@ class CommandRunner(
         } else {
             actions.uninstall(app)
             listOf(info("rm: asked Android to remove '${app.label}', confirm on screen"))
+        }
+    }
+
+    private fun runAlarm(action: AlarmAction): List<OutputLine> {
+        val noClock = listOf(error("alarm: no clock app"))
+        return when (action) {
+            AlarmAction.ShowNext -> {
+                val next = actions.nextAlarm()
+                listOf(info(if (next == null) "alarm: none set" else "next: ${AlarmParser.formatNext(next)}"), info("'alarm list' to see all"))
+            }
+            AlarmAction.Help -> AlarmParser.HELP.map(::info)
+            AlarmAction.List -> if (actions.showAlarms()) emptyList() else noClock
+            AlarmAction.Snooze -> if (actions.snoozeAlarm()) emptyList() else noClock
+            is AlarmAction.Set -> {
+                val s = action.spec
+                if (!actions.setAlarm(s)) return noClock
+                val repeat = if (s.days.isEmpty()) "once" else AlarmParser.formatDays(s.days)
+                listOf(info("alarm: ${AlarmParser.formatTime(s.hour, s.minute)} $repeat${s.label?.let { " ($it)" } ?: ""}"))
+            }
+            is AlarmAction.Off -> if (actions.dismissAlarm(action.target)) {
+                listOf(info("alarm: asked Clock to turn it off"))
+            } else {
+                noClock
+            }
         }
     }
 
@@ -391,6 +434,7 @@ class CommandRunner(
             "silence    [on|off]",
             "vibrate    [on|off]",
             "timer      5m [label]",
+            "alarm      alarm help",
             "sw         stopwatch",
             "leds       [settings]",
             "settings   android",

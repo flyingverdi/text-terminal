@@ -8,6 +8,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.textterminal.core.AlarmSpec
+import dev.textterminal.core.AlarmTarget
 import dev.textterminal.core.AppEntry
 import dev.textterminal.core.CommandRunner
 import dev.textterminal.core.Outcome
@@ -41,6 +43,11 @@ private class FakeAppSource(private val apps: List<AppEntry>) : AppSource {
     override fun openLedSettings(): Boolean { calls += "led settings"; return true }
     override fun startTimer(seconds: Int, label: String?): Boolean { calls += "timer $seconds"; return true }
     override fun showTimers(): Boolean { calls += "show timers"; return true }
+    override fun nextAlarm(): java.time.LocalDateTime? = null
+    override fun setAlarm(spec: AlarmSpec): Boolean { calls += "alarm ${spec.hour}:${spec.minute}"; return true }
+    override fun showAlarms(): Boolean { calls += "show alarms"; return true }
+    override fun dismissAlarm(target: AlarmTarget): Boolean { calls += "alarm off"; return true }
+    override fun snoozeAlarm(): Boolean { calls += "snooze"; return true }
 }
 
 @RunWith(AndroidJUnit4::class)
@@ -162,12 +169,12 @@ class LauncherScreenTest {
     @Test
     fun phoneCommandsReachTheSource() {
         show()
-        listOf("flashlight on", "volume 40", "brightness 20", "vibrate on", "timer 5m").forEach {
+        listOf("flashlight on", "volume 40", "brightness 20", "vibrate on", "timer 5m", "alarm 7am").forEach {
             type(it)
             enter()
         }
-        assertEquals(listOf("flashlight true", "volume 40", "brightness 20", "ringer VIBRATE", "timer 300"), source.calls)
-        rule.onNodeWithText("timer: 5m started").assertIsDisplayed()
+        assertEquals(listOf("flashlight true", "volume 40", "brightness 20", "ringer VIBRATE", "timer 300", "alarm 7:0"), source.calls)
+        rule.onNodeWithText("alarm: 07:00 AM once").assertIsDisplayed()
     }
 
     @Test

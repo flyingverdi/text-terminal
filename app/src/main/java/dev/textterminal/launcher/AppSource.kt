@@ -15,7 +15,13 @@ import android.os.Process
 import android.os.UserHandle
 import android.provider.AlarmClock
 import android.provider.Settings
+import dev.textterminal.core.AlarmSpec
+import dev.textterminal.core.AlarmTarget
 import dev.textterminal.core.AppEntry
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 import dev.textterminal.core.LauncherActions
 import dev.textterminal.core.Outcome
 import dev.textterminal.core.RingerMode
@@ -231,6 +237,49 @@ class LauncherAppsSource(private val context: Context) : AppSource {
     )
 
     override fun showTimers(): Boolean = tryStart(Intent(AlarmClock.ACTION_SHOW_TIMERS))
+
+    // --- Alarms ---------------------------------------------------------------
+    // Android lets other apps add alarms and ask the Clock app to dismiss or
+    // snooze them, but not read or edit them. "alarm list" opens Clock for that.
+
+    private val alarmManager = context.getSystemService(android.app.AlarmManager::class.java)
+
+    override fun nextAlarm(): LocalDateTime? = alarmManager.nextAlarmClock?.let {
+        LocalDateTime.ofInstant(Instant.ofEpochMilli(it.triggerTime), ZoneId.systemDefault())
+    }
+
+    override fun setAlarm(spec: AlarmSpec): Boolean = tryStart(
+        Intent(AlarmClock.ACTION_SET_ALARM)
+            .putExtra(AlarmClock.EXTRA_HOUR, spec.hour)
+            .putExtra(AlarmClock.EXTRA_MINUTES, spec.minute)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            .apply {
+                if (spec.days.isNotEmpty()) putExtra(AlarmClock.EXTRA_DAYS, ArrayList(spec.days.map(::calendarDay)))
+                spec.label?.let { putExtra(AlarmClock.EXTRA_MESSAGE, it) }
+            },
+    )
+
+    override fun showAlarms(): Boolean = tryStart(Intent(AlarmClock.ACTION_SHOW_ALARMS))
+
+    override fun dismissAlarm(target: AlarmTarget): Boolean {
+        val intent = Intent(AlarmClock.ACTION_DISMISS_ALARM)
+        when (target) {
+            AlarmTarget.Next -> intent.putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_NEXT)
+            AlarmTarget.All -> intent.putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_ALL)
+            is AlarmTarget.At -> intent.putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_TIME)
+                .putExtra(AlarmClock.EXTRA_HOUR, target.hour)
+                .putExtra(AlarmClock.EXTRA_MINUTES, target.minute)
+                .putExtra(AlarmClock.EXTRA_IS_PM, target.hour >= 12)
+            is AlarmTarget.Labeled -> intent.putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_LABEL)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, target.label)
+        }
+        return tryStart(intent)
+    }
+
+    override fun snoozeAlarm(): Boolean = tryStart(Intent(AlarmClock.ACTION_SNOOZE_ALARM))
+
+    /** java.time Monday..Sunday to java.util.Calendar's Sunday=1..Saturday=7, which the Clock app expects. */
+    private fun calendarDay(day: DayOfWeek): Int = day.value % 7 + 1
 
     private fun tryStart(intent: Intent): Boolean = try {
         start(intent)

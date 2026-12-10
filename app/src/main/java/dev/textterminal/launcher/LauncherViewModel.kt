@@ -93,6 +93,6 @@ class LauncherViewModel(
 
     companion object {
         /** Enough for the help text plus its echo line. */
-        const val MAX_OUTPUT_LINES = 16
+        const val MAX_OUTPUT_LINES = 17
     }
 }

@@ -34,6 +34,7 @@ Type at the `>` prompt. Anything that isn't a command filters the list, and Ente
 | `silence [on\|off]` | Silent ringer. Asks once for Do Not Disturb access. |
 | `vibrate [on\|off]` | Vibrate-only ringer; `off` goes back to normal |
 | `timer 5m [label]` | Starts a countdown in the Clock app (`90s`, `1h30m`, `1:30` and plain minutes work too); `timer` alone shows your timers |
+| `alarm` | Shows the next alarm. `alarm 6:30am [weekdays\|mon,wed\|sat-sun] [label]` adds one in the Clock app; `alarm list` opens Clock to see or edit alarms; `alarm off [next\|7am\|label\|all]`; `alarm snooze`; `alarm help` |
 | `sw [start\|stop\|lap\|reset]` | Stopwatch (also `stopwatch`). While it has time on it, a green line under the clock shows it. `sw` alone prints the time and laps. |
 | `leds [settings]` | Shows the Jelly Star's rear LED settings; `leds settings` opens Unihertz's LED app to change them |
 | `settings` | Android settings |

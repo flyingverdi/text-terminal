@@ -53,6 +53,13 @@ private class FakeActions : LauncherActions {
         if (hasClock) calls += "show timers"
         return hasClock
     }
+
+    var next: java.time.LocalDateTime? = java.time.LocalDateTime.of(2026, 12, 10, 6, 30)
+    override fun nextAlarm() = next
+    override fun setAlarm(spec: AlarmSpec): Boolean { if (hasClock) calls += "set $spec"; return hasClock }
+    override fun showAlarms(): Boolean { if (hasClock) calls += "show alarms"; return hasClock }
+    override fun dismissAlarm(target: AlarmTarget): Boolean { if (hasClock) calls += "off $target"; return hasClock }
+    override fun snoozeAlarm(): Boolean { if (hasClock) calls += "snooze"; return hasClock }
 }
 
 private fun app(label: String, removable: Boolean = true) = AppEntry(label, "pkg.$label", "Main", removable)
@@ -402,6 +409,43 @@ class CommandRunnerTest {
         runner.run("sw start", apps)
         assertEquals("stopwatch: already running", texts(runner.run("sw start", apps)).last())
         assertEquals("usage: sw [start|stop|lap|reset]", texts(runner.run("sw fast", apps)).last())
+    }
+
+    @Test
+    fun alarmShowsTheNextOne() {
+        assertEquals(listOf("> alarm", "next: Thu 12/10 06:30 AM", "'alarm list' to see all"), texts(runner.run("alarm", apps)))
+        actions.next = null
+        assertEquals("alarm: none set", texts(runner.run("alarm", apps))[1])
+    }
+
+    @Test
+    fun alarmSetsWithDaysAndLabel() {
+        val r = runner.run("alarm 6:30am weekdays Work out", apps)
+        val days = java.time.DayOfWeek.entries.take(5).toSet()
+        assertEquals(listOf("set ${AlarmSpec(6, 30, days, "Work out")}"), actions.calls)
+        assertEquals("alarm: 06:30 AM weekdays (Work out)", texts(r).last())
+    }
+
+    @Test
+    fun alarmOnceByDefault() {
+        assertEquals("alarm: 09:00 PM once", texts(runner.run("alarm 9pm", apps)).last())
+    }
+
+    @Test
+    fun alarmListOffSnoozeHelp() {
+        runner.run("alarm list", apps)
+        runner.run("alarm off", apps)
+        runner.run("alarm off 7am", apps)
+        runner.run("alarm snooze", apps)
+        assertEquals(listOf("show alarms", "off ${AlarmTarget.Next}", "off ${AlarmTarget.At(7, 0)}", "snooze"), actions.calls)
+        assertEquals(listOf("> alarm help") + AlarmParser.HELP, texts(runner.run("alarm help", apps)))
+        AlarmParser.HELP.forEach { assertTrue(it.length <= 22, "too wide: $it") }
+    }
+
+    @Test
+    fun alarmWithoutAClockApp() {
+        actions.hasClock = false
+        assertEquals("alarm: no clock app", texts(runner.run("alarm 7am", apps)).last())
     }
 
     @Test
