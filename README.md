@@ -16,7 +16,7 @@ Apps are listed alphabetically as text, using the [Gotham](https://terminalcolor
 
 - Alphabetical app list (locale-aware, case-insensitive), updated live when apps are installed or removed.
 - Tap to open an app, long-press for its App info page.
-- Type at the `>` prompt to filter; Enter opens the top match. Pressing Home clears the prompt.
+- Type at the `>` prompt (blinking block cursor) to filter; Enter opens the top match. Pressing Home clears the prompt.
 - 12-hour clock with AM/PM and mm/dd/yyyy date.
 
 ## Power use

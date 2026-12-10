@@ -16,20 +16,31 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.textterminal.core.AppEntry
 import dev.textterminal.core.ClockFormatter
 import java.time.LocalDateTime
+import kotlinx.coroutines.delay
 
 object Tags {
     const val CLOCK = "clock"
     const val SEARCH = "search"
     const val APP_LIST = "app_list"
+    const val CURSOR = "cursor"
     fun app(app: AppEntry) = "app:${app.key}"
 }
 
@@ -109,13 +120,51 @@ private fun PromptLine(query: String, onQueryChange: (String) -> Unit, onSubmit:
             onValueChange = onQueryChange,
             singleLine = true,
             textStyle = TerminalText,
-            cursorBrush = SolidColor(Gotham.foreground),
+            // The block cursor below replaces the system cursor.
+            cursorBrush = SolidColor(Color.Transparent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { onSubmit() }),
+            decorationBox = { innerTextField ->
+                Row {
+                    innerTextField()
+                    BlinkingCursor()
+                }
+            },
             modifier = Modifier.weight(1f).testTag(Tags.SEARCH),
         )
     }
 }
+
+/**
+ * A terminal-style block cursor that blinks about twice a second.
+ *
+ * It flips a flag on a timer instead of running a continuous animation, so it
+ * redraws only twice a second, and it stops blinking whenever the home screen
+ * is not visible.
+ */
+@Composable
+private fun BlinkingCursor() {
+    var visible by remember { mutableStateOf(true) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                visible = true
+                delay(CURSOR_BLINK_MS)
+                visible = false
+                delay(CURSOR_BLINK_MS)
+            }
+        }
+    }
+    Text(
+        text = "█",
+        style = TerminalText,
+        color = if (visible) Gotham.foreground else Color.Transparent,
+        modifier = Modifier.testTag(Tags.CURSOR),
+    )
+}
+
+private const val CURSOR_BLINK_MS = 530L
 
 @Preview(widthDp = 240, heightDp = 427)
 @Composable

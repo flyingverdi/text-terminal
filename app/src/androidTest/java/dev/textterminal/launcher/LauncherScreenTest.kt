@@ -55,6 +55,12 @@ class LauncherScreenTest {
     }
 
     @Test
+    fun promptShowsABlockCursor() {
+        show()
+        rule.onNodeWithTag(Tags.CURSOR, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun listsEveryApp() {
         show()
         apps.forEach { rule.onNodeWithText(it.label).assertIsDisplayed() }
