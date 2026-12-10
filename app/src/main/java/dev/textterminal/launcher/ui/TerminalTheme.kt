@@ -24,6 +24,10 @@ object Gotham {
     val cyan = c(GothamPalette.CYAN)
     val yellow = c(GothamPalette.YELLOW)
     val red = c(GothamPalette.RED)
+    val orange = c(GothamPalette.ORANGE)
+    val magenta = c(GothamPalette.MAGENTA)
+    val violet = c(GothamPalette.VIOLET)
+    val blue = c(GothamPalette.BLUE)
 }
 
 val TerminalText = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 15.sp, color = Gotham.foreground)

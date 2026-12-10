@@ -61,6 +61,19 @@ class LauncherScreenTest {
     }
 
     @Test
+    fun showsAppCount() {
+        show()
+        rule.onNodeWithText("# 3 apps").assertIsDisplayed()
+    }
+
+    @Test
+    fun noMatchShowsAMessage() {
+        show()
+        rule.onNodeWithTag(Tags.SEARCH).performTextInput("xyz")
+        rule.onNodeWithText("# no match for 'xyz'").assertIsDisplayed()
+    }
+
+    @Test
     fun listsEveryApp() {
         show()
         apps.forEach { rule.onNodeWithText(it.label).assertIsDisplayed() }

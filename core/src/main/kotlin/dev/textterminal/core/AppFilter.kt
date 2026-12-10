@@ -17,3 +17,11 @@ object AppFilter {
         return prefix + contains
     }
 }
+
+/** Where [query] appears in [label] (case-insensitive), for highlighting; null if absent or blank. */
+fun matchRange(label: String, query: String): IntRange? {
+    val q = query.trim()
+    if (q.isEmpty()) return null
+    val start = label.indexOf(q, ignoreCase = true)
+    return if (start < 0) null else start until start + q.length
+}

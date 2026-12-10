@@ -3,6 +3,7 @@ package dev.textterminal.launcher.ui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -33,6 +40,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.textterminal.core.AppEntry
 import dev.textterminal.core.ClockFormatter
+import dev.textterminal.core.LetterAccent
+import dev.textterminal.core.matchRange
 import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 
@@ -41,6 +50,7 @@ object Tags {
     const val SEARCH = "search"
     const val APP_LIST = "app_list"
     const val CURSOR = "cursor"
+    const val COUNT = "count"
     fun app(app: AppEntry) = "app:${app.key}"
 }
 
@@ -65,16 +75,15 @@ fun LauncherScreen(
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Text(
-            text = ClockFormatter.statusLine(now),
+            text = clockLine(now),
             style = TerminalText,
-            color = Gotham.foregroundBright,
             modifier = Modifier.testTag(Tags.CLOCK),
         )
         Text(
-            text = "# ${apps.size} apps",
+            text = if (apps.isEmpty() && query.isNotBlank()) "# no match for '${query.trim()}'" else "# ${apps.size} apps",
             style = TerminalText,
-            color = Gotham.comment,
-            modifier = Modifier.padding(bottom = 6.dp),
+            color = if (apps.isEmpty() && query.isNotBlank()) Gotham.red else Gotham.comment,
+            modifier = Modifier.padding(bottom = 6.dp).testTag(Tags.COUNT),
         )
 
         LazyColumn(
@@ -84,9 +93,11 @@ fun LauncherScreen(
                 .testTag(Tags.APP_LIST),
         ) {
             items(apps, key = { it.key }) { app ->
-                AppRow(app, onLaunch, onLongPress)
+                AppRow(app, query, onLaunch, onLongPress)
             }
         }
+
+        HorizontalDivider(thickness = 1.dp, color = Gotham.blue)
 
         PromptLine(
             query = query,
@@ -96,9 +107,17 @@ fun LauncherScreen(
     }
 }
 
+/** Accent colours for the row markers, picked by each app's first letter. */
+private val RowAccents = listOf(Gotham.green, Gotham.cyan, Gotham.orange, Gotham.magenta)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AppRow(app: AppEntry, onLaunch: (AppEntry) -> Unit, onLongPress: (AppEntry) -> Unit) {
+private fun AppRow(
+    app: AppEntry,
+    query: String,
+    onLaunch: (AppEntry) -> Unit,
+    onLongPress: (AppEntry) -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -106,8 +125,24 @@ private fun AppRow(app: AppEntry, onLaunch: (AppEntry) -> Unit, onLongPress: (Ap
             .padding(vertical = 6.dp)
             .testTag(Tags.app(app)),
     ) {
-        Text("> ", style = TerminalText, color = Gotham.green)
-        Text(app.label, style = TerminalText)
+        Text("> ", style = TerminalText, color = RowAccents[LetterAccent.slot(app.label, RowAccents.size)])
+        Text(highlightMatch(app.label, query), style = TerminalText)
+    }
+}
+
+/** `[11:07 PM] 12/09/2026` with dim brackets, cyan time and magenta date. */
+private fun clockLine(now: LocalDateTime): AnnotatedString = buildAnnotatedString {
+    withStyle(SpanStyle(color = Gotham.comment)) { append("[") }
+    withStyle(SpanStyle(color = Gotham.cyan)) { append(ClockFormatter.time(now)) }
+    withStyle(SpanStyle(color = Gotham.comment)) { append("] ") }
+    withStyle(SpanStyle(color = Gotham.magenta)) { append(ClockFormatter.date(now)) }
+}
+
+/** The app label with the part matching the search shown in yellow on the selection colour. */
+private fun highlightMatch(label: String, query: String): AnnotatedString = buildAnnotatedString {
+    append(label)
+    matchRange(label, query)?.let {
+        addStyle(SpanStyle(color = Gotham.yellow, background = Gotham.selection), it.first, it.last + 1)
     }
 }
 
@@ -119,15 +154,26 @@ private fun PromptLine(query: String, onQueryChange: (String) -> Unit, onSubmit:
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            textStyle = TerminalText,
+            textStyle = TerminalText.copy(color = Gotham.foregroundBright),
             // The block cursor below replaces the system cursor.
             cursorBrush = SolidColor(Color.Transparent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { onSubmit() }),
             decorationBox = { innerTextField ->
-                Row {
+                Box {
                     innerTextField()
-                    BlinkingCursor()
+                    // An invisible copy of the typed text puts the cursor right
+                    // after it. The real text field is wider than its text, so
+                    // placing the cursor after the field would leave a gap.
+                    Row {
+                        Text(
+                            query,
+                            style = TerminalText,
+                            color = Color.Transparent,
+                            modifier = Modifier.clearAndSetSemantics {},
+                        )
+                        BlinkingCursor()
+                    }
                 }
             },
             modifier = Modifier.weight(1f).testTag(Tags.SEARCH),
@@ -159,7 +205,7 @@ private fun BlinkingCursor() {
     Text(
         text = "█",
         style = TerminalText,
-        color = if (visible) Gotham.foreground else Color.Transparent,
+        color = if (visible) Gotham.yellow else Color.Transparent,
         modifier = Modifier.testTag(Tags.CURSOR),
     )
 }
