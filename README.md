@@ -19,6 +19,22 @@ Apps are listed alphabetically as text, using the [Gotham](https://terminalcolor
 - Type at the `>` prompt (blinking block cursor) to filter; Enter opens the top match. Pressing Home clears the prompt.
 - 12-hour clock with AM/PM and mm/dd/yyyy date.
 
+## Commands
+
+Type at the `>` prompt. Anything that isn't a command filters the list, and Enter opens the top match.
+
+| Command | What it does |
+| --- | --- |
+| `open <app>` | Open an app |
+| `rm <app>` / `uninstall <app>` | Uninstall an app. Android shows its own confirmation; system apps are refused. |
+| `info <app>` | Android's App info page |
+| `settings` | Android settings |
+| `clear` | Clear the output |
+| `help` | List the commands |
+
+`<app>` can be part of a name. If it matches several apps, nothing happens and the matches are listed.
+Type a command and a space, then tap an app to run it on that app (for example `rm ` then tap Camera).
+
 ## Power use
 
 - The clock listens to the system's once-a-minute tick, and only while the home screen is visible.

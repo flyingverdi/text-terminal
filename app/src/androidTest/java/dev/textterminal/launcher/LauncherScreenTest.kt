@@ -1,9 +1,5 @@
 package dev.textterminal.launcher
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -13,39 +9,50 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.textterminal.core.AppEntry
-import dev.textterminal.core.AppFilter
-import dev.textterminal.launcher.ui.LauncherScreen
+import dev.textterminal.core.CommandRunner
+import dev.textterminal.launcher.ui.LauncherRoute
 import dev.textterminal.launcher.ui.Tags
 import dev.textterminal.launcher.ui.TerminalTheme
 import java.time.LocalDateTime
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+
+/** Records what the launcher asked Android to do, instead of doing it. */
+private class FakeAppSource(private val apps: List<AppEntry>) : AppSource {
+    val calls = mutableListOf<String>()
+    override fun load() = apps
+    override fun watch(onChange: () -> Unit): () -> Unit = {}
+    override fun launch(app: AppEntry) { calls += "launch ${app.label}" }
+    override fun uninstall(app: AppEntry) { calls += "uninstall ${app.label}" }
+    override fun showInfo(app: AppEntry) { calls += "info ${app.label}" }
+    override fun openSettings() { calls += "settings" }
+}
 
 @RunWith(AndroidJUnit4::class)
 class LauncherScreenTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private val apps = listOf("Calculator", "Camera", "Maps").map { AppEntry(it, "p.$it", "Main") }
-    private val launched = mutableListOf<AppEntry>()
+    private val source = FakeAppSource(
+        listOf("Bandcamp", "Calculator", "Camera", "Maps").map { AppEntry(it, "p.$it", "Main") } +
+            AppEntry("Phone", "p.Phone", "Main", removable = false),
+    )
 
     private fun show() {
+        val viewModel = LauncherViewModel(source, io = Dispatchers.Unconfined)
         rule.setContent {
-            var query by remember { mutableStateOf("") }
             TerminalTheme {
-                LauncherScreen(
-                    apps = AppFilter.filter(apps, query),
-                    query = query,
-                    now = LocalDateTime.of(2026, 12, 9, 23, 7),
-                    onQueryChange = { query = it },
-                    onLaunch = { launched += it },
-                    onLongPress = {},
-                )
+                LauncherRoute(viewModel, now = LocalDateTime.of(2026, 12, 9, 23, 7), onLongPress = {})
             }
         }
+        rule.waitForIdle()
     }
+
+    private fun type(text: String) = rule.onNodeWithTag(Tags.SEARCH).performTextInput(text)
+    private fun enter() = rule.onNodeWithTag(Tags.SEARCH).performImeAction()
 
     @Test
     fun showsClockAndDate() {
@@ -63,35 +70,91 @@ class LauncherScreenTest {
     @Test
     fun showsAppCount() {
         show()
-        rule.onNodeWithText("# 3 apps").assertIsDisplayed()
-    }
-
-    @Test
-    fun noMatchShowsAMessage() {
-        show()
-        rule.onNodeWithTag(Tags.SEARCH).performTextInput("xyz")
-        rule.onNodeWithText("# no match for 'xyz'").assertIsDisplayed()
+        rule.onNodeWithText("# 5 apps").assertIsDisplayed()
     }
 
     @Test
     fun listsEveryApp() {
         show()
-        apps.forEach { rule.onNodeWithText(it.label).assertIsDisplayed() }
+        listOf("Bandcamp", "Calculator", "Camera", "Maps", "Phone").forEach {
+            rule.onNodeWithText(it).assertIsDisplayed()
+        }
     }
 
     @Test
     fun tappingAnAppLaunchesIt() {
         show()
         rule.onNodeWithText("Maps").performClick()
-        assertEquals(listOf("Maps"), launched.map { it.label })
+        assertEquals(listOf("launch Maps"), source.calls)
     }
 
     @Test
     fun typingFiltersAndEnterLaunchesTheTopMatch() {
         show()
-        rule.onNodeWithTag(Tags.SEARCH).performTextInput("cam")
-        rule.onNodeWithText("Calculator").assertDoesNotExist()
-        rule.onNodeWithTag(Tags.SEARCH).performImeAction()
-        assertEquals(listOf("Camera"), launched.map { it.label })
+        type("calc")
+        rule.onNodeWithText("Camera").assertDoesNotExist()
+        enter()
+        assertEquals(listOf("launch Calculator"), source.calls)
+    }
+
+    @Test
+    fun noMatchShowsAMessage() {
+        show()
+        type("xyz")
+        rule.onNodeWithText("# no match for 'xyz'").assertIsDisplayed()
+    }
+
+    @Test
+    fun rmFiltersTheListByItsTarget() {
+        show()
+        type("rm map")
+        rule.onNodeWithText("Maps").assertIsDisplayed()
+        rule.onNodeWithText("Camera").assertDoesNotExist()
+    }
+
+    @Test
+    fun rmUninstallsAndReports() {
+        show()
+        type("rm calc")
+        enter()
+        assertEquals(listOf("uninstall Calculator"), source.calls)
+        rule.onNodeWithText("rm: asked Android to remove 'Calculator', confirm on screen").assertIsDisplayed()
+    }
+
+    @Test
+    fun rmWithSeveralMatchesDoesNothingAndExplains() {
+        show()
+        type("rm cam")
+        enter()
+        assertEquals(emptyList<String>(), source.calls)
+        rule.onNodeWithText("rm: 'cam' matches 2 apps: Camera, Bandcamp").assertIsDisplayed()
+    }
+
+    @Test
+    fun rmThenTapRemovesTheTappedApp() {
+        show()
+        type("rm ")
+        rule.onNodeWithText("Camera").performClick()
+        assertEquals(listOf("uninstall Camera"), source.calls)
+    }
+
+    @Test
+    fun rmRefusesSystemApps() {
+        show()
+        type("rm phone")
+        enter()
+        assertEquals(emptyList<String>(), source.calls)
+        rule.onNodeWithText("rm: cannot remove 'Phone': system app").assertIsDisplayed()
+    }
+
+    @Test
+    fun helpPrintsCommandsAndClearRemovesThem() {
+        show()
+        type("help")
+        enter()
+        CommandRunner.HELP.forEach { rule.onNodeWithText(it).assertExists() }
+        type("clear")
+        enter()
+        rule.onNodeWithTag(Tags.OUTPUT).assertDoesNotExist()
     }
 }

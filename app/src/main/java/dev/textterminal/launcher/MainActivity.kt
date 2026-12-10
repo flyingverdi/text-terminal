@@ -1,14 +1,13 @@
 package dev.textterminal.launcher
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import dev.textterminal.launcher.ui.LauncherScreen
+import dev.textterminal.launcher.ui.LauncherRoute
 import dev.textterminal.launcher.ui.TerminalTheme
 
 class MainActivity : ComponentActivity() {
@@ -22,24 +21,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             TerminalTheme {
-                val apps by viewModel.visibleApps.collectAsStateWithLifecycle()
-                val query by viewModel.query.collectAsStateWithLifecycle()
-                LauncherScreen(
-                    apps = apps,
-                    query = query,
-                    now = rememberMinuteClock(),
-                    onQueryChange = { viewModel.query.value = it },
-                    onLaunch = viewModel::launch,
-                    onLongPress = { openAppInfo(it) },
-                )
+                LauncherRoute(viewModel, now = rememberMinuteClock())
             }
         }
     }
 
-    // Pressing Home while already on the home screen clears the search.
-    override fun onNewIntent(intent: android.content.Intent) {
+    // Pressing Home while already on the home screen clears the prompt and output.
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        viewModel.query.value = ""
+        viewModel.reset()
     }
 }
-

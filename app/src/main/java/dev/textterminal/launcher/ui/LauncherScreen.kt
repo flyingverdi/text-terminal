@@ -40,6 +40,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.textterminal.core.AppEntry
 import dev.textterminal.core.ClockFormatter
+import dev.textterminal.core.CommandParser
+import dev.textterminal.core.OutputLine
 import dev.textterminal.core.LetterAccent
 import dev.textterminal.core.matchRange
 import java.time.LocalDateTime
@@ -51,6 +53,7 @@ object Tags {
     const val APP_LIST = "app_list"
     const val CURSOR = "cursor"
     const val COUNT = "count"
+    const val OUTPUT = "output"
     fun app(app: AppEntry) = "app:${app.key}"
 }
 
@@ -61,12 +64,15 @@ object Tags {
 fun LauncherScreen(
     apps: List<AppEntry>,
     query: String,
+    output: List<OutputLine>,
     now: LocalDateTime,
     onQueryChange: (String) -> Unit,
-    onLaunch: (AppEntry) -> Unit,
+    onSubmit: () -> Unit,
+    onAppTap: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val filter = CommandParser.filterText(query)
     Column(
         modifier
             .fillMaxSize()
@@ -80,9 +86,9 @@ fun LauncherScreen(
             modifier = Modifier.testTag(Tags.CLOCK),
         )
         Text(
-            text = if (apps.isEmpty() && query.isNotBlank()) "# no match for '${query.trim()}'" else "# ${apps.size} apps",
+            text = if (apps.isEmpty() && filter.isNotBlank()) "# no match for '${filter.trim()}'" else "# ${apps.size} apps",
             style = TerminalText,
-            color = if (apps.isEmpty() && query.isNotBlank()) Gotham.red else Gotham.comment,
+            color = if (apps.isEmpty() && filter.isNotBlank()) Gotham.red else Gotham.comment,
             modifier = Modifier.padding(bottom = 6.dp).testTag(Tags.COUNT),
         )
 
@@ -94,16 +100,18 @@ fun LauncherScreen(
                 .testTag(Tags.APP_LIST),
         ) {
             itemsIndexed(apps, key = { _, app -> app.key }) { i, app ->
-                AppRow(app, RowAccents[accentSlots[i]], query, onLaunch, onLongPress)
+                AppRow(app, RowAccents[accentSlots[i]], filter, onAppTap, onLongPress)
             }
         }
 
         HorizontalDivider(thickness = 1.dp, color = Gotham.blue)
 
+        OutputLog(output)
+
         PromptLine(
             query = query,
             onQueryChange = onQueryChange,
-            onSubmit = { apps.firstOrNull()?.let(onLaunch) },
+            onSubmit = onSubmit,
         )
     }
 }
@@ -117,18 +125,37 @@ private fun AppRow(
     app: AppEntry,
     accent: Color,
     query: String,
-    onLaunch: (AppEntry) -> Unit,
+    onTap: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = { onLaunch(app) }, onLongClick = { onLongPress(app) })
+            .combinedClickable(onClick = { onTap(app) }, onLongClick = { onLongPress(app) })
             .padding(vertical = 6.dp)
             .testTag(Tags.app(app)),
     ) {
         Text("> ", style = TerminalText, color = accent)
         Text(highlightMatch(app.label, query), style = TerminalText)
+    }
+}
+
+/** Results of commands, printed between the list and the prompt. */
+@Composable
+private fun OutputLog(lines: List<OutputLine>) {
+    if (lines.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag(Tags.OUTPUT)) {
+        lines.forEach { line ->
+            Text(
+                text = line.text,
+                style = TerminalText,
+                color = when (line.kind) {
+                    OutputLine.Kind.ECHO -> Gotham.comment
+                    OutputLine.Kind.INFO -> Gotham.foregroundDim
+                    OutputLine.Kind.ERROR -> Gotham.red
+                },
+            )
+        }
     }
 }
 
@@ -160,7 +187,7 @@ private fun PromptLine(query: String, onQueryChange: (String) -> Unit, onSubmit:
             // The block cursor below replaces the system cursor.
             cursorBrush = SolidColor(Color.Transparent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { onSubmit() }),
+            keyboardActions = KeyboardActions(onGo = { onSubmit() }, onDone = { onSubmit() }),
             decorationBox = { innerTextField ->
                 Box {
                     innerTextField()
@@ -221,9 +248,11 @@ private fun LauncherScreenPreview() {
         LauncherScreen(
             apps = listOf("Calculator", "Camera", "Clock", "Maps", "Phone").map { AppEntry(it, "p.$it", "Main") },
             query = "",
+            output = listOf(OutputLine("> rm cam", OutputLine.Kind.ECHO), OutputLine("rm: 'cam' matches 2 apps", OutputLine.Kind.ERROR)),
             now = LocalDateTime.of(2026, 12, 9, 23, 7),
             onQueryChange = {},
-            onLaunch = {},
+            onSubmit = {},
+            onAppTap = {},
             onLongPress = {},
         )
     }
