@@ -283,7 +283,7 @@ class CommandRunner(private val actions: LauncherActions) {
     companion object {
         /** Kept to 22 characters so each line fits the Jelly Star's screen. */
         val HELP = listOf(
-            "<text>     search+enter",
+            "<text>     find+enter",
             "open <app> open app",
             "rm <app>   uninstall",
             "info <app> app info",
