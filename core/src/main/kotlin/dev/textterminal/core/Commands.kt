@@ -45,6 +45,8 @@ interface LauncherActions {
     fun showTimers(): Boolean
 }
 
+enum class StopwatchAction { START, STOP, LAP, RESET }
+
 enum class RingerMode { NORMAL, VIBRATE, SILENT }
 
 /** Result of a phone setting change that may need a one-time permission. */
@@ -84,6 +86,9 @@ sealed interface Command {
 
     /** `timer` shows timers; `timer 5m tea` starts one. */
     data class Timer(val seconds: Int?, val label: String?) : Command
+
+    /** `sw`, `sw start|stop|lap|reset`. Null [action] shows the time. */
+    data class StopwatchCmd(val action: StopwatchAction?) : Command
 
     /** A known command used wrongly, such as `volume loud`. */
     data class Usage(val message: String) : Command
@@ -138,6 +143,14 @@ object CommandParser {
             arg.isEmpty() || arg in onWords -> Command.Ringer(RingerMode.VIBRATE)
             arg in offWords -> Command.Ringer(RingerMode.NORMAL)
             else -> Command.Usage("usage: vibrate [on|off]")
+        }
+        "stopwatch", "sw" -> when (arg) {
+            "" -> Command.StopwatchCmd(null)
+            "start", "go" -> Command.StopwatchCmd(StopwatchAction.START)
+            "stop", "pause" -> Command.StopwatchCmd(StopwatchAction.STOP)
+            "lap", "split" -> Command.StopwatchCmd(StopwatchAction.LAP)
+            "reset" -> Command.StopwatchCmd(StopwatchAction.RESET)
+            else -> Command.Usage("usage: $word [start|stop|lap|reset]")
         }
         "leds", "led" -> when (arg) {
             "" -> Command.Leds(open = false)
@@ -214,7 +227,13 @@ fun resolveApp(apps: List<AppEntry>, target: String): Resolution {
 /**
  * Runs prompt lines. Returns what to print; the caller keeps the output log.
  */
-class CommandRunner(private val actions: LauncherActions) {
+class CommandRunner(
+    private val actions: LauncherActions,
+    /** Monotonic milliseconds, for the stopwatch. */
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
+    /** The stopwatch; the caller saves it if it should survive a restart. */
+    var stopwatch: Stopwatch = Stopwatch()
     /** Result of running a line. [clear] means wipe the log before adding [lines]. */
     data class Result(val lines: List<OutputLine>, val clear: Boolean = false)
 
@@ -287,6 +306,7 @@ class CommandRunner(private val actions: LauncherActions) {
                     Result(listOf(echo, info("timer: ${formatDuration(c.seconds)}${c.label?.let { " ($it)" } ?: ""} started")))
                 else -> Result(listOf(echo, error("timer: no clock app")))
             }
+            is Command.StopwatchCmd -> Result(listOf(echo) + runStopwatch(c.action))
             is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
             Command.Help -> Result(listOf(echo) + HELP.map(::info))
@@ -324,6 +344,37 @@ class CommandRunner(private val actions: LauncherActions) {
         }
     }
 
+    private fun runStopwatch(action: StopwatchAction?): List<OutputLine> {
+        val now = clock()
+        val sw = stopwatch
+        return when (action) {
+            null -> if (sw.isReset) {
+                listOf(info("stopwatch: 0:00.0 (sw start)"))
+            } else {
+                listOf(info("stopwatch: ${Stopwatch.format(sw.elapsed(now))}${if (sw.isRunning) "" else " stopped"}")) +
+                    sw.laps.mapIndexed { i, t -> info("  lap ${i + 1}  ${Stopwatch.format(t)}") }.takeLast(5)
+            }
+            StopwatchAction.START -> {
+                stopwatch = sw.start(now)
+                listOf(info(if (sw.isRunning) "stopwatch: already running" else "stopwatch: started"))
+            }
+            StopwatchAction.STOP -> {
+                stopwatch = sw.stop(now)
+                listOf(info(if (sw.isRunning) "stopwatch: ${Stopwatch.format(stopwatch.elapsed(now))}" else "stopwatch: not running"))
+            }
+            StopwatchAction.LAP -> if (!sw.isRunning) {
+                listOf(error("stopwatch: not running"))
+            } else {
+                stopwatch = sw.lap(now)
+                listOf(info("  lap ${stopwatch.laps.size}  ${Stopwatch.format(stopwatch.laps.last())}"))
+            }
+            StopwatchAction.RESET -> {
+                stopwatch = sw.reset()
+                listOf(info("stopwatch: reset"))
+            }
+        }
+    }
+
     private fun info(text: String) = OutputLine(text, OutputLine.Kind.INFO)
     private fun error(text: String) = OutputLine(text, OutputLine.Kind.ERROR)
 
@@ -340,6 +391,7 @@ class CommandRunner(private val actions: LauncherActions) {
             "silence    [on|off]",
             "vibrate    [on|off]",
             "timer      5m [label]",
+            "sw         stopwatch",
             "leds       [settings]",
             "settings   android",
             "clear      clear log",

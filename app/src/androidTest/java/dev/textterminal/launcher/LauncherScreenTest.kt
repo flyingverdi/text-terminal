@@ -171,6 +171,18 @@ class LauncherScreenTest {
     }
 
     @Test
+    fun stopwatchShowsALiveLineUntilReset() {
+        show()
+        rule.onNodeWithTag(Tags.STOPWATCH).assertDoesNotExist()
+        type("sw start")
+        enter()
+        rule.onNodeWithTag(Tags.STOPWATCH).assertIsDisplayed()
+        type("sw reset")
+        enter()
+        rule.onNodeWithTag(Tags.STOPWATCH).assertDoesNotExist()
+    }
+
+    @Test
     fun helpPrintsCommandsAndClearRemovesThem() {
         show()
         type("help")

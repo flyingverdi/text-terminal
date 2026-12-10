@@ -5,7 +5,16 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import dev.textterminal.core.Stopwatch
+import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.textterminal.core.AppEntry
@@ -23,11 +32,33 @@ fun LauncherRoute(
     val apps by viewModel.visibleApps.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val output by viewModel.output.collectAsStateWithLifecycle()
+    val stopwatch by viewModel.stopwatch.collectAsStateWithLifecycle()
+
+    // While the stopwatch runs and the screen is visible, redraw once a second.
+    var tick by remember { mutableLongStateOf(viewModel.now()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(stopwatch.isRunning, lifecycle) {
+        tick = viewModel.now()
+        if (!stopwatch.isRunning) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                tick = viewModel.now()
+                delay(1000 - stopwatch.elapsed(tick) % 1000)
+            }
+        }
+    }
+    val stopwatchLine = if (stopwatch.isReset) {
+        null
+    } else {
+        "sw " + Stopwatch.formatShort(stopwatch.elapsed(tick)) + if (stopwatch.isRunning) "" else " (stopped)"
+    }
+
     LauncherScreen(
         apps = apps,
         query = query,
         output = output,
         now = now,
+        stopwatchLine = stopwatchLine,
         onQueryChange = { viewModel.query.value = it },
         onSubmit = viewModel::submit,
         onAppTap = viewModel::tap,

@@ -210,7 +210,8 @@ class ResolveAppTest {
 
 class CommandRunnerTest {
     private val actions = FakeActions()
-    private val runner = CommandRunner(actions)
+    private var now = 0L
+    private val runner = CommandRunner(actions) { now }
 
     private fun texts(r: CommandRunner.Result) = r.lines.map { it.text }
 
@@ -378,6 +379,29 @@ class CommandRunnerTest {
         assertEquals("45s", formatDuration(45))
         assertEquals("1m 30s", formatDuration(90))
         assertEquals("2h", formatDuration(7200))
+    }
+
+    @Test
+    fun stopwatchStartLapStopReset() {
+        assertEquals("stopwatch: 0:00.0 (sw start)", texts(runner.run("sw", apps)).last())
+        assertEquals("stopwatch: started", texts(runner.run("sw start", apps)).last())
+        now = 61_500
+        assertEquals("  lap 1  1:01.5", texts(runner.run("sw lap", apps)).last())
+        now = 90_000
+        assertEquals("stopwatch: 1:30.0", texts(runner.run("stopwatch stop", apps)).last())
+        now = 500_000
+        assertEquals(listOf("> sw", "stopwatch: 1:30.0 stopped", "  lap 1  1:01.5"), texts(runner.run("sw", apps)))
+        assertEquals("stopwatch: reset", texts(runner.run("sw reset", apps)).last())
+        assertTrue(runner.stopwatch.isReset)
+    }
+
+    @Test
+    fun stopwatchMisuse() {
+        assertEquals("stopwatch: not running", texts(runner.run("sw lap", apps)).last())
+        assertEquals("stopwatch: not running", texts(runner.run("sw stop", apps)).last())
+        runner.run("sw start", apps)
+        assertEquals("stopwatch: already running", texts(runner.run("sw start", apps)).last())
+        assertEquals("usage: sw [start|stop|lap|reset]", texts(runner.run("sw fast", apps)).last())
     }
 
     @Test

@@ -8,6 +8,8 @@ import dev.textterminal.core.AppSorter
 import dev.textterminal.core.CommandParser
 import dev.textterminal.core.CommandRunner
 import dev.textterminal.core.OutputLine
+import dev.textterminal.core.Stopwatch
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,9 +24,18 @@ import kotlinx.coroutines.withContext
 class LauncherViewModel(
     private val source: AppSource,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Monotonic milliseconds; Android's elapsedRealtime keeps counting in deep sleep. */
+    private val clock: () -> Long = { SystemClock.elapsedRealtime() },
 ) : ViewModel() {
     private val allApps = MutableStateFlow<List<AppEntry>>(emptyList())
-    private val runner = CommandRunner(source)
+    private val runner = CommandRunner(source, clock).apply { stopwatch = source.loadStopwatch() }
+
+    private val _stopwatch = MutableStateFlow(runner.stopwatch)
+
+    /** Shown under the clock while it is running or has time on it. */
+    val stopwatch: StateFlow<Stopwatch> = _stopwatch.asStateFlow()
+
+    fun now(): Long = clock()
 
     val query = MutableStateFlow("")
 
@@ -68,6 +79,10 @@ class LauncherViewModel(
     }
 
     private fun show(result: CommandRunner.Result) {
+        if (runner.stopwatch != _stopwatch.value) {
+            _stopwatch.value = runner.stopwatch
+            source.saveStopwatch(runner.stopwatch)
+        }
         val base = if (result.clear) emptyList() else _output.value
         _output.value = (base + result.lines).takeLast(MAX_OUTPUT_LINES)
     }
@@ -78,6 +93,6 @@ class LauncherViewModel(
 
     companion object {
         /** Enough for the help text plus its echo line. */
-        const val MAX_OUTPUT_LINES = 15
+        const val MAX_OUTPUT_LINES = 16
     }
 }

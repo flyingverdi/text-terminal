@@ -19,6 +19,7 @@ import dev.textterminal.core.AppEntry
 import dev.textterminal.core.LauncherActions
 import dev.textterminal.core.Outcome
 import dev.textterminal.core.RingerMode
+import dev.textterminal.core.Stopwatch
 
 /** Where the launcher gets its app list from, and how it acts on apps. Swapped for a fake in tests. */
 interface AppSource : LauncherActions {
@@ -26,6 +27,10 @@ interface AppSource : LauncherActions {
 
     /** Calls [onChange] when apps are installed, removed or updated. Returns an unsubscribe function. */
     fun watch(onChange: () -> Unit): () -> Unit
+
+    /** The saved stopwatch, so it survives the launcher being restarted. */
+    fun loadStopwatch(): Stopwatch = Stopwatch()
+    fun saveStopwatch(stopwatch: Stopwatch) {}
 }
 
 /**
@@ -186,6 +191,33 @@ class LauncherAppsSource(private val context: Context) : AppSource {
             false
         }
     }
+
+    // --- Stopwatch -----------------------------------------------------------
+    // Saved as plain numbers on elapsedRealtime, which keeps counting while the
+    // phone sleeps and resets only on reboot.
+
+    private val prefs = context.getSharedPreferences("stopwatch", Context.MODE_PRIVATE)
+
+    override fun loadStopwatch(): Stopwatch {
+        if (prefs.getLong("boot", -1) != bootId()) return Stopwatch()
+        return Stopwatch(
+            runningSince = prefs.getLong("runningSince", -1).takeIf { it >= 0 },
+            bankedMs = prefs.getLong("bankedMs", 0),
+            laps = prefs.getString("laps", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() },
+        )
+    }
+
+    override fun saveStopwatch(stopwatch: Stopwatch) {
+        prefs.edit()
+            .putLong("boot", bootId())
+            .putLong("runningSince", stopwatch.runningSince ?: -1)
+            .putLong("bankedMs", stopwatch.bankedMs)
+            .putString("laps", stopwatch.laps.joinToString(","))
+            .apply()
+    }
+
+    /** Changes on every reboot, when elapsedRealtime starts again from zero. */
+    private fun bootId(): Long = (System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()) / 60_000
 
     // --- Timer --------------------------------------------------------------
     // The Clock app runs the countdown, so it rings even if the launcher is

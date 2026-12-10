@@ -55,6 +55,7 @@ object Tags {
     const val CURSOR = "cursor"
     const val COUNT = "count"
     const val OUTPUT = "output"
+    const val STOPWATCH = "stopwatch"
     fun app(app: AppEntry) = "app:${app.key}"
 }
 
@@ -67,6 +68,7 @@ fun LauncherScreen(
     query: String,
     output: List<OutputLine>,
     now: LocalDateTime,
+    stopwatchLine: String? = null,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onAppTap: (AppEntry) -> Unit,
@@ -86,6 +88,9 @@ fun LauncherScreen(
             style = TerminalText,
             modifier = Modifier.testTag(Tags.CLOCK),
         )
+        if (stopwatchLine != null) {
+            Text(stopwatchLine, style = TerminalText, color = Gotham.green, modifier = Modifier.testTag(Tags.STOPWATCH))
+        }
         Text(
             text = if (apps.isEmpty() && filter.isNotBlank()) "# no match for '${filter.trim()}'" else "# ${apps.size} apps",
             style = TerminalText,
