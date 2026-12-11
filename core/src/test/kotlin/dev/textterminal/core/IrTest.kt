@@ -196,11 +196,35 @@ class IrRemotesTest {
     @Test
     fun builtInsAreThereFromTheStart() {
         val names = IrRemotes().all.map { it.name }
-        assertEquals(listOf("samsung", "lg", "sony"), names)
-        IrRemotes.PRESETS.forEach { r ->
+        assertEquals(listOf("samsung", "lg", "sony", "vizio", "pioneer"), names)
+        IrRemotes.PRESETS.take(3).forEach { r ->
             assertEquals(listOf("power", "vol+", "vol-", "mute", "ch+", "ch-"), r.buttons.map { it.name })
-            r.buttons.forEach { assertWellFormed(it.code.signal()) }
         }
+        IrRemotes.PRESETS.forEach { r ->
+            assertTrue(r.builtIn)
+            assertTrue(IrRemotes.NAME.matches(r.name))
+            assertTrue(r.buttons.isNotEmpty())
+            assertEquals(r.buttons.size, r.buttons.map { it.name }.toSet().size, "duplicate button in ${r.name}")
+            r.buttons.forEach {
+                assertTrue(IrRemotes.NAME.matches(it.name), "bad name ${r.name} ${it.name}")
+                assertWellFormed(it.code.signal())
+            }
+        }
+    }
+
+    @Test
+    fun builtInFilesLoadEveryButton() {
+        val vizio = IrRemotes().find("vizio")!!
+        assertEquals(38, vizio.buttons.size)
+        val power = vizio.button("power")!!.code.signal()
+        assertEquals(38_000, power.frequencyHz)
+        assertEquals(listOf(9019, 4523, 552), power.pattern.take(3))
+        assertEquals(71, power.pattern.size) // the file's 72 times, less the trailing gap
+        val pioneer = IrRemotes().find("pioneer")!!
+        assertEquals(56, pioneer.buttons.size)
+        listOf("power", "vol+", "vol-", "mute", "input", "hdmi1", "up", "enter").forEach { assertNotNull(pioneer.button(it), it) }
+        // Its HDMI codes are two NEC frames back to back.
+        assertEquals(135, pioneer.button("hdmi1")!!.code.signal().pattern.size)
     }
 
     @Test
@@ -283,7 +307,10 @@ class IrCommandTest {
     @Test
     fun irListsRemotesAndTheBlaster() {
         assertEquals(
-            listOf("> ir", "ir: ready 30-60 kHz", "  samsung    6 btn", "  lg         6 btn", "  sony       6 btn", "'ir help' for more"),
+            listOf(
+                "> ir", "ir: ready 30-60 kHz", "  samsung    6 btn", "  lg         6 btn", "  sony       6 btn",
+                "  vizio      38 btn", "  pioneer    56 btn", "'ir help' for more",
+            ),
             texts(run("ir")),
         )
         fake.blaster = null
@@ -354,5 +381,70 @@ class IrCommandTest {
     fun mainHelpMentionsIr() {
         assertTrue(CommandRunner.HELP.any { it.startsWith("ir ") })
         assertEquals(listOf("> ir help") + IrRemotes.HELP, texts(run("ir help")))
+    }
+}
+
+class FlipperIrTest {
+    private val file = """
+        Filetype: IR signals file
+        Version: 1
+        #
+        # A test remote
+        #
+        name: Power
+        type: raw
+        frequency: 38000
+        duty_cycle: 0.33
+        data: 9000 4500 560 560 560 40000
+        #
+        name: Vol_up
+        type: parsed
+        protocol: NEC
+        address: 04 00 00 00
+        command: 02 00 00 00
+        #
+        name: Sony
+        type: parsed
+        protocol: SIRC15
+        address: A4 00 00 00
+        command: 0B 00 00 00
+        #
+        name: Ext
+        type: parsed
+        protocol: NECext
+        address: 00 7F 00 00
+        command: 15 EA 00 00
+        #
+        name: Power
+        type: raw
+        frequency: 36000
+        data: 100 100 100
+        #
+        name: Broken
+        type: raw
+        frequency: 38000
+        data: 100 0 100
+        #
+        name: Weird
+        type: parsed
+        protocol: Kaseikyo
+        address: 01 00 00 00
+        command: 01 00 00 00
+    """.trimIndent()
+
+    @Test
+    fun readsRawAndParsedButtons() {
+        val parsed = FlipperIr.parse(file)
+        assertEquals(listOf("Power", "Vol_up", "Sony", "Ext"), parsed.buttons.map { it.name })
+        assertEquals(IrCode.Raw(38_000, listOf(9000, 4500, 560, 560, 560)), parsed.buttons[0].code)
+        assertEquals(IrCode.Nec(0x04, 0x02), parsed.buttons[1].code)
+        assertEquals(IrCode.Sirc(15, 0xA4, 0x0B), parsed.buttons[2].code)
+        assertEquals(IrCode.Nec(0x7F00, 0xEA15), parsed.buttons[3].code)
+    }
+
+    @Test
+    fun skipsWhatItCannotSend() {
+        assertEquals(listOf("Broken", "Weird"), FlipperIr.parse(file).skipped)
+        assertEquals(FlipperIr.Parsed(emptyList(), emptyList()), FlipperIr.parse(""))
     }
 }
