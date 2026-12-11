@@ -60,15 +60,21 @@ class LauncherAppsSource(private val context: Context) : AppSource {
     private val user: UserHandle = Process.myUserHandle()
     private val ownPackage = context.packageName
 
+    /**
+     * Every app with a launcher icon. The launcher's own side apps (Signal
+     * Viewer, IR Remote) are listed too; the launcher itself is not, and its
+     * side apps can't be `rm`ed, since that would uninstall the launcher.
+     */
     override fun load(): List<AppEntry> =
         launcherApps.getActivityList(null, user)
-            .filter { it.applicationInfo.packageName != ownPackage }
+            .filter { it.componentName != ComponentName(ownPackage, MainActivity::class.java.name) }
             .map {
+                val own = it.componentName.packageName == ownPackage
                 AppEntry(
                     label = it.label.toString(),
                     packageName = it.componentName.packageName,
                     activityName = it.componentName.className,
-                    removable = it.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM == 0,
+                    removable = !own && it.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM == 0,
                 )
             }
 

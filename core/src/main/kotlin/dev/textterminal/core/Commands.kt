@@ -81,7 +81,7 @@ interface LauncherActions {
     fun findInStore(query: String?): Boolean = false
 
     /**
-     * Opens the signal screen (cell, GNSS, Wi-Fi and Bluetooth), on [section]
+     * Opens Signal Viewer (cell, GNSS, Wi-Fi and Bluetooth), on [section]
      * or on all of them when null. False if it could not open.
      */
     fun openSignal(section: SignalSection?): Boolean = false
@@ -167,7 +167,10 @@ sealed interface Command {
     /** `add` opens the app store; `add <name>` searches it for new apps. */
     data class Add(val query: String?) : Command
 
-    /** `signal` shows every radio; `signal wifi` (or cell, gps, bt) just one. */
+    /**
+     * `sigview` opens Signal Viewer on every radio; `sigview wifi` (or cell,
+     * gps, bt) on one. Not `signal`, so typing that still opens the Signal app.
+     */
     data class Signal(val section: SignalSection?) : Command
 
     /** `ir ...`: the IR remote. */
@@ -214,7 +217,7 @@ object CommandParser {
             }
         }
         if (word == "hack") return Command.Hack(rest.ifEmpty { null })
-        if (word == "signal" || word == "sig") {
+        if (word == "sigview") {
             if (rest.isEmpty()) return Command.Signal(null)
             return SignalSection.named(rest)?.let { Command.Signal(it) } ?: Command.Usage(SIGNAL_USAGE)
         }
@@ -267,7 +270,7 @@ object CommandParser {
         else -> null
     }
 
-    private const val SIGNAL_USAGE = "usage: signal [cell|gps|wifi|bt]"
+    private const val SIGNAL_USAGE = "usage: sigview [cell|gps|wifi|bt]"
 
     private const val TIMER_USAGE = "usage: timer 5m [label]"
 
@@ -462,7 +465,7 @@ class CommandRunner(
             is Command.Signal -> if (actions.openSignal(c.section)) {
                 Result(listOf(echo))
             } else {
-                Result(listOf(echo, error("signal: not available")))
+                Result(listOf(echo, error("sigview: not available")))
             }
             is Command.Ir -> runIr(c.action, echo)
             is Command.Icon -> Result(listOf(echo) + runIcon(c.action))
@@ -676,7 +679,7 @@ class CommandRunner(
             "leds       [settings]",
             "wallpaper  [plain]",
             "hack       [target]",
-            "signal     radio info",
+            "sigview    radio info",
             "ir         remote",
             "icon       status bar",
             "settings   android",

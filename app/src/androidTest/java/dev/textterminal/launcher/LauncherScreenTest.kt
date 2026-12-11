@@ -34,6 +34,7 @@ import dev.textterminal.launcher.ui.TerminalTheme
 import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -90,7 +91,7 @@ class LauncherScreenTest {
             AppEntry("Phone", "p.Phone", "Main", removable = false),
     )
 
-    private fun show(weather: WeatherSource? = null, errorLingerMs: Long = 60_000) {
+    private fun show(weather: WeatherSource? = null, errorLingerMs: Long = 60_000): LauncherViewModel {
         val viewModel = LauncherViewModel(source, io = Dispatchers.Unconfined, weatherSource = weather, errorLingerMs = errorLingerMs)
         rule.setContent {
             TerminalTheme {
@@ -98,6 +99,7 @@ class LauncherScreenTest {
             }
         }
         rule.waitForIdle()
+        return viewModel
     }
 
     private fun type(text: String) = rule.onNodeWithTag(Tags.SEARCH).performTextInput(text)
@@ -244,6 +246,17 @@ class LauncherScreenTest {
         assertEquals(listOf("ir 38000"), source.calls)
         rule.onNodeWithTag(IrTags.EXIT).performClick()
         rule.onNodeWithTag(IrTags.SCREEN).assertDoesNotExist()
+    }
+
+    @Test
+    fun irRemoteAppEntryRunsIrAndLeavesItTyped() {
+        val viewModel = show()
+        type("cam")
+        rule.runOnIdle { viewModel.openIrRemote() }
+        rule.waitForIdle()
+        assertEquals("> ir", viewModel.output.value.first().text)
+        assertEquals("ir ", viewModel.query.value)
+        assertTrue(source.calls.isEmpty())
     }
 
     @Test

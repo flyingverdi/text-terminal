@@ -113,16 +113,22 @@ class CommandParserTest {
     }
 
     @Test
-    fun signalTakesAnOptionalSection() {
-        assertEquals(Command.Signal(null), CommandParser.parse("signal"))
-        assertEquals(Command.Signal(null), CommandParser.parse("SIG"))
-        assertEquals(Command.Signal(SignalSection.WIFI), CommandParser.parse("signal WiFi"))
-        assertEquals(Command.Signal(SignalSection.GNSS), CommandParser.parse("signal gps"))
-        assertEquals(Command.Signal(SignalSection.GNSS), CommandParser.parse("sig sats"))
-        assertEquals(Command.Signal(SignalSection.CELL), CommandParser.parse("signal cell"))
-        assertEquals(Command.Signal(SignalSection.BLUETOOTH), CommandParser.parse("signal bluetooth"))
-        assertIs<Command.Usage>(CommandParser.parse("signal fm"))
-        assertEquals("", CommandParser.filterText("signal wifi"))
+    fun sigviewTakesAnOptionalSection() {
+        assertEquals(Command.Signal(null), CommandParser.parse("sigview"))
+        assertEquals(Command.Signal(SignalSection.WIFI), CommandParser.parse("SIGVIEW WiFi"))
+        assertEquals(Command.Signal(SignalSection.GNSS), CommandParser.parse("sigview gps"))
+        assertEquals(Command.Signal(SignalSection.GNSS), CommandParser.parse("sigview sats"))
+        assertEquals(Command.Signal(SignalSection.CELL), CommandParser.parse("sigview cell"))
+        assertEquals(Command.Signal(SignalSection.BLUETOOTH), CommandParser.parse("sigview bluetooth"))
+        assertIs<Command.Usage>(CommandParser.parse("sigview fm"))
+        assertEquals("", CommandParser.filterText("sigview wifi"))
+    }
+
+    @Test
+    fun signalAndSigAreSearchesSoTheSignalAppStillOpens() {
+        assertEquals(Command.Search("signal"), CommandParser.parse("signal"))
+        assertEquals(Command.Search("sig"), CommandParser.parse("sig"))
+        assertEquals(Command.Search("signal wifi"), CommandParser.parse("signal wifi"))
     }
 
     @Test
@@ -562,13 +568,13 @@ class CommandRunnerTest {
     }
 
     @Test
-    fun signalOpensTheSignalScreen() {
-        assertEquals(listOf("> signal"), texts(runner.run("signal", apps)))
-        assertEquals(listOf("> signal bt"), texts(runner.run("signal bt", apps)))
+    fun sigviewOpensSignalViewer() {
+        assertEquals(listOf("> sigview"), texts(runner.run("sigview", apps)))
+        assertEquals(listOf("> sigview bt"), texts(runner.run("sigview bt", apps)))
         assertEquals(listOf("signal null", "signal BLUETOOTH"), actions.calls)
-        assertEquals("usage: signal [cell|gps|wifi|bt]", texts(runner.run("signal am", apps)).last())
+        assertEquals("usage: sigview [cell|gps|wifi|bt]", texts(runner.run("sigview am", apps)).last())
         actions.hasSignal = false
-        assertEquals("signal: not available", texts(runner.run("signal", apps)).last())
+        assertEquals("sigview: not available", texts(runner.run("sigview", apps)).last())
     }
 
     @Test

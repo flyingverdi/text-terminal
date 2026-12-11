@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent.isIrRemote()) viewModel.openIrRemote()
         setContent {
             TerminalTheme {
                 LauncherRoute(
@@ -43,8 +44,16 @@ class MainActivity : ComponentActivity() {
     }
 
     // Pressing Home while already on the home screen clears the prompt and output.
+    // The IR Remote app entry arrives here too, as an alias of this activity.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        viewModel.reset()
+        if (intent.isIrRemote()) viewModel.openIrRemote() else viewModel.reset()
+    }
+
+    private fun Intent.isIrRemote() = component?.className == IR_REMOTE_ALIAS
+
+    companion object {
+        /** The `IR Remote` activity-alias in the manifest. */
+        const val IR_REMOTE_ALIAS = "dev.textterminal.launcher.IrRemoteApp"
     }
 }
