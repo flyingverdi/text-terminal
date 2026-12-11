@@ -62,8 +62,8 @@ data class Satellite(
     val carrierHz: Double? = null,
 )
 
-/** The latest GNSS fix, if any. */
-data class GnssFix(val accuracyMeters: Double, val ageSeconds: Long)
+/** The latest GNSS fix, if any. [altitudeMeters] is null when the chip gives none. */
+data class GnssFix(val accuracyMeters: Double, val ageSeconds: Long, val altitudeMeters: Double? = null)
 
 data class WifiNetwork(
     val ssid: String,
@@ -91,16 +91,26 @@ data class SignalSnapshot(
     val bluetooth: SignalPart<BtDevice> = SignalPart(scanning = true),
 )
 
-/** One line of the signal screen. */
-data class SignalLine(val text: String, val kind: Kind) {
+/**
+ * One line of the signal screen. [level] is the signal strength, 0 to 4:
+ * the screen colours the line's `#` bar and its dBm figure from red to
+ * green, so strength reads at a glance.
+ */
+data class SignalLine(val text: String, val kind: Kind, val level: Int? = null) {
     enum class Kind {
         HEADER,
+
+        /** Column names above a table. */
+        COLUMNS,
+
+        /** Summary numbers at the top of a section. */
+        STAT,
 
         /** The serving cell, a satellite used in the fix, the connected Wi-Fi. */
         ACTIVE,
         ROW,
 
-        /** Second lines and weak signals. */
+        /** Second lines, weak signals and spacing. */
         DIM,
         PROBLEM,
     }
@@ -110,16 +120,19 @@ object SignalFormat {
     /** Every line fits the Jelly Star's screen at the signal screen's 12sp font, like `hack`. */
     const val WIDTH = 28
 
-    /** Lines for the chosen [sections], in the order of [SignalSection]. */
+    /** Lines for the chosen [sections], in the order of [SignalSection], with a blank line between them. */
     fun lines(s: SignalSnapshot, sections: Set<SignalSection> = SignalSection.entries.toSet()): List<SignalLine> =
-        SignalSection.entries.filter { it in sections }.flatMap { section ->
-            when (section) {
+        SignalSection.entries.filter { it in sections }.mapIndexed { i, section ->
+            val body = when (section) {
                 SignalSection.CELL -> cell(s.cells)
                 SignalSection.GNSS -> gnss(s.satellites, s.fix)
                 SignalSection.WIFI -> wifi(s.wifi)
                 SignalSection.BLUETOOTH -> bluetooth(s.bluetooth)
             }
-        }
+            if (i == 0) body else listOf(BLANK) + body
+        }.flatten()
+
+    private val BLANK = SignalLine("", SignalLine.Kind.DIM)
 
     /** `-- cell 3 ------------------` filling [WIDTH]. */
     fun header(title: String, detail: String = ""): SignalLine {
@@ -133,17 +146,26 @@ object SignalFormat {
         else -> emptyList()
     }
 
+    private fun stat(text: String) = SignalLine(fit(text), SignalLine.Kind.STAT)
+    private fun columns(text: String) = SignalLine(fit(text), SignalLine.Kind.COLUMNS)
+
     // -- cell --------------------------------------------------------------
 
     fun cell(part: SignalPart<CellTower>): List<SignalLine> {
         val towers = part.items.sortedWith(compareByDescending<CellTower> { it.registered }.thenByDescending { it.dbm ?: Int.MIN_VALUE })
         val out = mutableListOf(header("cell", if (towers.isEmpty()) "" else "${towers.size}"))
         out += empty(part, "no cells heard")
-        if (part.problem != null) return out
+        if (part.problem != null || towers.isEmpty()) return out
+
+        // `  LTE 3  NR 1`, then how good the serving cell is.
+        out += stat("  " + towers.groupingBy { it.tech }.eachCount().entries.joinToString("  ") { "${it.key} ${it.value}" })
+        towers.firstOrNull { it.registered }?.let { t ->
+            val grades = listOfNotNull(t.dbm?.let { "rsrp ${rsrpGrade(it)}" }, t.snr?.let { "snr ${snrGrade(it)}" })
+            if (grades.isNotEmpty()) out += stat("  " + grades.joinToString("  "))
+        }
         towers.forEach { t ->
-            val mark = if (t.registered) "*" else " "
             val first = buildString {
-                append(mark).append(t.tech.padEnd(4))
+                append(if (t.registered) "*" else " ").append(t.tech.padEnd(4))
                 t.band?.let { append(" b$it") }
                 t.pci?.let { append(" pci$it") }
                 t.channel?.let { append(" ch$it") }
@@ -155,7 +177,7 @@ object SignalFormat {
                 t.snr?.let { append(" snr${fmt1(it)}") }
             }
             out += SignalLine(fit(first), if (t.registered) SignalLine.Kind.ACTIVE else SignalLine.Kind.ROW)
-            out += SignalLine(fit(second), SignalLine.Kind.DIM)
+            out += SignalLine(fit(second), SignalLine.Kind.DIM, t.level.coerceIn(0, 4))
             if (t.registered && (t.plmn != null || t.cellId != null)) {
                 val id = listOfNotNull(t.plmn, t.area?.let { "a$it" }, t.cellId?.let { "id$it" }).joinToString(" ")
                 out += SignalLine(fit("  $id"), SignalLine.Kind.DIM)
@@ -164,38 +186,80 @@ object SignalFormat {
         return out
     }
 
+    /** LTE/NR RSRP in words, using the usual field-test steps. */
+    fun rsrpGrade(dbm: Int): String = when {
+        dbm >= -80 -> "great"
+        dbm >= -90 -> "good"
+        dbm >= -100 -> "fair"
+        else -> "poor"
+    }
+
+    fun snrGrade(db: Double): String = when {
+        db >= 20 -> "great"
+        db >= 13 -> "good"
+        db >= 0 -> "fair"
+        else -> "poor"
+    }
+
     // -- gnss --------------------------------------------------------------
+
+    /** One row of the per-constellation table. */
+    data class ConstellationStats(val constellation: Constellation, val used: Int, val seen: Int, val avgCn0: Int, val maxCn0: Int)
+
+    /** Satellites per constellation, most used first, then most seen. */
+    fun constellationStats(sats: List<Satellite>): List<ConstellationStats> =
+        sats.groupBy { it.constellation }.map { (c, list) ->
+            ConstellationStats(c, list.count { it.usedInFix }, list.size, list.map { it.cn0 }.average().roundToInt(), list.maxOf { it.cn0 }.roundToInt())
+        }.sortedWith(compareByDescending<ConstellationStats> { it.used }.thenByDescending { it.seen }.thenBy { it.constellation.ordinal })
+
+    private fun statRow(name: String, used: String, seen: String, avg: String, max: String) =
+        "  ${name.padEnd(3)} ${used.padStart(4)} ${seen.padStart(4)} ${avg.padStart(3)} ${max.padStart(3)}"
+
+    private fun satRow(mark: Char, sys: String, id: String, band: String, el: String, az: String, snr: String, bar: String) =
+        "$mark${sys.padEnd(3)} ${id.padStart(3)} ${band.padEnd(2)} ${el.padStart(3)} ${az.padStart(3)} ${snr.padStart(3)} $bar"
 
     fun gnss(part: SignalPart<Satellite>, fix: GnssFix?): List<SignalLine> {
         val sats = part.items.sortedWith(compareByDescending<Satellite> { it.usedInFix }.thenByDescending { it.cn0 })
         val used = sats.count { it.usedInFix }
         val out = mutableListOf(header("gnss", if (sats.isEmpty()) "" else "$used/${sats.size}"))
         if (part.problem == null) {
-            out += SignalLine(
-                if (fix == null) "  no fix yet" else fit("  fix ±${fix.accuracyMeters.roundToInt()}m ${age(fix.ageSeconds)}"),
-                if (fix == null) SignalLine.Kind.DIM else SignalLine.Kind.ACTIVE,
-            )
+            out += if (fix == null) {
+                SignalLine("  no fix yet", SignalLine.Kind.DIM)
+            } else {
+                val alt = fix.altitudeMeters?.let { " alt ${it.roundToInt()}m" }.orEmpty()
+                SignalLine(fit("  fix ±${fix.accuracyMeters.roundToInt()}m$alt ${age(fix.ageSeconds)}"), SignalLine.Kind.ACTIVE)
+            }
         }
         out += empty(part, "no satellites")
-        if (part.problem != null) return out
+        if (part.problem != null || sats.isEmpty()) return out
+
+        // Per constellation: how many help the fix, how many are seen, and their C/N0.
+        out += columns(statRow("sys", "used", "seen", "avg", "max"))
+        constellationStats(sats).forEach { st ->
+            out += stat(statRow(st.constellation.short, "${st.used}", "${st.seen}", "${st.avgCn0}", "${st.maxCn0}"))
+        }
+        out += stat(statRow("all", "$used", "${sats.size}", "${sats.map { it.cn0 }.average().roundToInt()}", "${sats.maxOf { it.cn0 }.roundToInt()}"))
+        val bands = sats.mapNotNull { band(it.carrierHz).ifEmpty { null } }.groupingBy { it }.eachCount()
+        if (bands.isNotEmpty()) {
+            out += stat("  bands " + bands.entries.sortedByDescending { it.value }.joinToString(" ") { "${it.key}:${it.value}" })
+        }
+
+        out += BLANK
+        out += columns(satRow(' ', "sys", "id", "bd", "el", "az", "snr", ""))
         sats.forEach { sat ->
-            // `*GPS 12 L1 e45 a270 38 ####`
-            val text = buildString {
-                append(if (sat.usedInFix) '*' else ' ')
-                append(sat.constellation.short).append(' ')
-                append(sat.svid.toString().padStart(3)).append(' ')
-                append(band(sat.carrierHz).padEnd(2)).append(' ')
-                append("e${sat.elevation.roundToInt()}".padEnd(3)).append(' ')
-                append("a${sat.azimuth.roundToInt().mod(360)}".padEnd(4)).append(' ')
-                append(sat.cn0.roundToInt().toString().padStart(2)).append(' ')
-                append(cn0Bar(sat.cn0))
-            }
+            // `*GPS  12 L1  45 270  38 ##`
+            val bar = cn0Bar(sat.cn0)
+            val text = satRow(
+                if (sat.usedInFix) '*' else ' ', sat.constellation.short, "${sat.svid}", band(sat.carrierHz),
+                "${sat.elevation.roundToInt()}", "${sat.azimuth.roundToInt().mod(360)}", "${sat.cn0.roundToInt()}", bar,
+            )
             val kind = when {
                 sat.usedInFix -> SignalLine.Kind.ACTIVE
                 sat.cn0 < WEAK_CN0 -> SignalLine.Kind.DIM
                 else -> SignalLine.Kind.ROW
             }
-            out += SignalLine(fit(text), kind)
+            // No bar, no colour: a bare level would colour a negative elevation as if it were dBm.
+            out += SignalLine(fit(text), kind, bar.length.takeIf { it > 0 })
         }
         return out
     }
@@ -229,23 +293,38 @@ object SignalFormat {
 
     // -- wifi --------------------------------------------------------------
 
+    private const val WIFI_NAME = 15
+
+    /** No bar here: the name gets the room, and the row's colour shows strength. */
+    private fun wifiRow(mark: Char, name: String, dbm: String, ch: String, band: String) =
+        "$mark${clip(name, WIFI_NAME).padEnd(WIFI_NAME)} ${dbm.padStart(4)} ${ch.padStart(3)} $band"
+
     fun wifi(part: SignalPart<WifiNetwork>): List<SignalLine> {
         val nets = part.items.sortedWith(compareByDescending<WifiNetwork> { it.connected }.thenByDescending { it.rssi })
         val out = mutableListOf(header("wifi", if (nets.isEmpty()) "" else "${nets.size}"))
         out += empty(part, "no networks")
-        if (part.problem != null) return out
+        if (part.problem != null || nets.isEmpty()) return out
+
+        // `  2G 5  5G 8  6G 1`, then the most crowded channels.
+        val bands = nets.groupingBy { wifiBand(it.frequencyMhz) }.eachCount()
+        out += stat("  " + listOf("2G", "5G", "6G", "?").filter { it in bands }.joinToString("  ") { "$it ${bands[it]}" })
+        val busy = nets.mapNotNull { wifiChannel(it.frequencyMhz) }.groupingBy { it }.eachCount()
+            .entries.filter { it.value > 1 }.sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key }).take(3)
+        if (busy.isNotEmpty()) out += stat("  busy " + busy.joinToString(" ") { "ch${it.key}:${it.value}" })
+
+        out += columns(wifiRow(' ', "ssid", "dBm", "ch", "bd"))
         nets.forEach { n ->
-            // `*home-net    -54 ch36  5G`
-            val name = n.ssid.ifEmpty { "(hidden)" }
-            val tail = " ${n.rssi.toString().padStart(4)} ${("ch" + (wifiChannel(n.frequencyMhz) ?: "?")).padEnd(5)} ${wifiBand(n.frequencyMhz)}"
-            val nameWidth = WIDTH - 1 - tail.length
-            val text = (if (n.connected) "*" else " ") + clip(name, nameWidth).padEnd(nameWidth) + tail
+            val level = rssiLevel(n.rssi)
+            val text = wifiRow(
+                if (n.connected) '*' else ' ', n.ssid.ifEmpty { "(hidden)" }, "${n.rssi}",
+                "${wifiChannel(n.frequencyMhz) ?: "?"}", wifiBand(n.frequencyMhz),
+            )
             val kind = when {
                 n.connected -> SignalLine.Kind.ACTIVE
                 n.rssi < WEAK_DBM -> SignalLine.Kind.DIM
                 else -> SignalLine.Kind.ROW
             }
-            out += SignalLine(fit(text), kind)
+            out += SignalLine(fit(text), kind, level)
         }
         return out
     }
@@ -271,20 +350,31 @@ object SignalFormat {
 
     // -- bluetooth ---------------------------------------------------------
 
+    private const val BT_NAME = 17
+
+    private fun btRow(name: String, dbm: String, bar: String) = " ${clip(name, BT_NAME).padEnd(BT_NAME)} ${dbm.padStart(4)} $bar"
+
     fun bluetooth(part: SignalPart<BtDevice>): List<SignalLine> {
         val devices = part.items.sortedByDescending { it.rssi }
         val out = mutableListOf(header("bt", if (devices.isEmpty()) "" else "${devices.size}"))
         out += empty(part, "no devices")
-        if (part.problem != null) return out
+        if (part.problem != null || devices.isEmpty()) return out
+
+        val named = devices.count { !it.name.isNullOrBlank() }
+        out += stat("  named $named  unnamed ${devices.size - named}")
+        out += stat("  near ${devices.count { it.rssi >= NEAR_DBM }}  far ${devices.count { it.rssi < WEAK_DBM }}")
+        out += columns(btRow("name", "dBm", ""))
         devices.forEach { d ->
-            // ` Pixel Buds     -61 ###` or ` 4C:..:9A:1F     -80 #`
-            val tail = " ${d.rssi.toString().padStart(4)} ${bars(rssiLevel(d.rssi))}"
-            val nameWidth = WIDTH - 1 - tail.length
+            // ` Pixel Buds Pro w~  -52 ####` or ` 4C:..:9A:1F        -90 ....`
+            val level = rssiLevel(d.rssi)
             val name = d.name?.ifBlank { null } ?: shortAddress(d.address)
-            out += SignalLine(fit(" " + clip(name, nameWidth).padEnd(nameWidth) + tail), if (d.rssi < WEAK_DBM) SignalLine.Kind.DIM else SignalLine.Kind.ROW)
+            out += SignalLine(fit(btRow(name, "${d.rssi}", bars(level))), if (d.rssi < WEAK_DBM) SignalLine.Kind.DIM else SignalLine.Kind.ROW, level)
         }
         return out
     }
+
+    /** Bluetooth devices at or above this are counted as near (a few metres). */
+    const val NEAR_DBM = -60
 
     /** `AA:BB:CC:DD:EE:FF` as `AA:..:EE:FF`. */
     fun shortAddress(address: String): String {
@@ -303,7 +393,7 @@ object SignalFormat {
 
     // -- shared ------------------------------------------------------------
 
-    /** `[###.]` style bars, always 4 wide. */
+    /** `###.` style bars, always 4 wide. */
     fun bars(level: Int): String {
         val n = level.coerceIn(0, 4)
         return "#".repeat(n) + ".".repeat(4 - n)

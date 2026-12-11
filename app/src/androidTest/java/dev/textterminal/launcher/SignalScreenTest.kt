@@ -41,18 +41,19 @@ class SignalScreenTest {
         rule.setContent { TerminalTheme { SignalScreen(snapshot) } }
         rule.onNodeWithTag(SignalTags.SCREEN).assertIsDisplayed()
         rule.onNodeWithText("*LTE  b66 pci301 ch66986").assertIsDisplayed()
-        rule.onNodeWithText("*home           -48 ch36  5G").assertExists()
+        rule.onNodeWithText("*home             -48  36 5G").assertExists()
 
         rule.onNodeWithTag(SignalTags.tab(SignalSection.WIFI)).performClick()
-        rule.onNodeWithText("*home           -48 ch36  5G").assertIsDisplayed()
+        rule.onNodeWithText("*home             -48  36 5G").assertIsDisplayed()
         rule.onNodeWithText("*LTE  b66 pci301 ch66986").assertDoesNotExist()
     }
 
     @Test
     fun opensOnTheAskedSection() {
         rule.setContent { TerminalTheme { SignalScreen(snapshot, initialSection = SignalSection.GNSS) } }
-        rule.onNodeWithText("*GPS  12 L1 e45 a270 38 ##").assertIsDisplayed()
+        rule.onNodeWithText("*GPS  12 L1  45 270  38 ##").assertIsDisplayed()
         rule.onNodeWithText("  fix ±4m now").assertIsDisplayed()
+        rule.onNodeWithText("  GPS    1    1  38  38").assertIsDisplayed()
         rule.onNodeWithText("*LTE  b66 pci301 ch66986").assertDoesNotExist()
     }
 

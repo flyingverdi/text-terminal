@@ -70,11 +70,22 @@ class SignalTest {
     }
 
     @Test
-    fun servingCellComesFirstWithItsId() {
+    fun sectionsAreSeparatedByABlankLine() {
+        val lines = SignalFormat.lines(full)
+        val headers = lines.withIndex().filter { it.value.kind == SignalLine.Kind.HEADER }.map { it.index }
+        assertEquals(4, headers.size)
+        assertEquals(0, headers[0])
+        headers.drop(1).forEach { assertEquals("", lines[it - 1].text) }
+    }
+
+    @Test
+    fun servingCellComesFirstWithCountsAndGrades() {
         val lines = SignalFormat.cell(SignalPart(listOf(neighbour, serving, nr)))
         assertEquals(
             listOf(
                 "-- cell 3 ------------------",
+                "  LTE 2  NR 1",
+                "  rsrp fair  snr fair",
                 "*LTE  b66 pci301 ch66986",
                 "  ###. -95dBm q-10 snr12.5",
                 "  310-260 a12345 id123456789",
@@ -85,35 +96,72 @@ class SignalTest {
             ),
             texts(lines),
         )
-        assertEquals(SignalLine.Kind.ACTIVE, lines[1].kind)
-        assertEquals(SignalLine.Kind.ROW, lines[4].kind)
+        assertEquals(SignalLine.Kind.STAT, lines[1].kind)
+        assertEquals(SignalLine.Kind.ACTIVE, lines[3].kind)
+        assertEquals(3, lines[4].level)
+        assertEquals(SignalLine.Kind.ROW, lines[6].kind)
+    }
+
+    @Test
+    fun gradesFollowFieldTestSteps() {
+        assertEquals("great", SignalFormat.rsrpGrade(-75))
+        assertEquals("good", SignalFormat.rsrpGrade(-90))
+        assertEquals("fair", SignalFormat.rsrpGrade(-100))
+        assertEquals("poor", SignalFormat.rsrpGrade(-101))
+        assertEquals("great", SignalFormat.snrGrade(25.0))
+        assertEquals("good", SignalFormat.snrGrade(13.0))
+        assertEquals("fair", SignalFormat.snrGrade(0.0))
+        assertEquals("poor", SignalFormat.snrGrade(-0.5))
     }
 
     @Test
     fun cellWithUnknownSignal() {
         val lines = SignalFormat.cell(SignalPart(listOf(CellTower("GSM", false))))
-        assertEquals(" GSM", lines[1].text)
-        assertEquals("  .... --dBm", lines[2].text)
+        assertEquals(listOf("-- cell 1 ------------------", "  GSM 1", " GSM", "  .... --dBm"), texts(lines))
     }
 
     @Test
-    fun satellitesUsedInTheFixComeFirstThenByStrength() {
-        val lines = SignalFormat.gnss(SignalPart(sats), GnssFix(4.4, 3))
+    fun gnssCountsEachConstellationThenListsSatellites() {
+        val lines = SignalFormat.gnss(SignalPart(sats), GnssFix(4.4, 3, altitudeMeters = 121.6))
         assertEquals(
             listOf(
                 "-- gnss 2/4 ----------------",
-                "  fix ±4m 3s ago",
-                "*GAL   5 L5 e70 a10  44 ###",
-                "*GPS  12 L1 e45 a270 38 ##",
-                " BDS 130    e-2 a0   25 #",
-                " GLO   3 G1 e5  a180 15",
+                "  fix ±4m alt 122m 3s ago",
+                "  sys used seen avg max",
+                "  GPS    1    1  38  38",
+                "  GAL    1    1  44  44",
+                "  GLO    0    1  15  15",
+                "  BDS    0    1  25  25",
+                "  all    2    4  31  44",
+                "  bands L5:1 L1:1 G1:1",
+                "",
+                " sys  id bd  el  az snr",
+                "*GAL   5 L5  70  10  44 ###",
+                "*GPS  12 L1  45 270  38 ##",
+                " BDS 130     -2   0  25 #",
+                " GLO   3 G1   5 180  15",
             ),
             texts(lines),
         )
         assertEquals(SignalLine.Kind.ACTIVE, lines[1].kind)
-        assertEquals(SignalLine.Kind.ACTIVE, lines[2].kind)
-        assertEquals(SignalLine.Kind.ROW, lines[4].kind)
-        assertEquals(SignalLine.Kind.DIM, lines[5].kind)
+        assertEquals(SignalLine.Kind.COLUMNS, lines[2].kind)
+        assertEquals(SignalLine.Kind.STAT, lines[3].kind)
+        assertEquals(SignalLine.Kind.ACTIVE, lines[11].kind)
+        assertEquals(3, lines[11].level)
+        assertEquals(SignalLine.Kind.ROW, lines[13].kind)
+        assertEquals(SignalLine.Kind.DIM, lines[14].kind)
+        assertEquals(null, lines[14].level)
+    }
+
+    @Test
+    fun constellationStatsSortByUsedThenSeen() {
+        val many = List(8) { Satellite(Constellation.BEIDOU, it + 1, 30.0, 10.0, 10.0, usedInFix = false) } +
+            List(3) { Satellite(Constellation.GPS, it + 1, 40.0 + it, 10.0, 10.0, usedInFix = it < 2) } +
+            List(5) { Satellite(Constellation.GALILEO, it + 1, 20.0, 10.0, 10.0, usedInFix = false) }
+        val stats = SignalFormat.constellationStats(many)
+        assertEquals(listOf(Constellation.GPS, Constellation.BEIDOU, Constellation.GALILEO), stats.map { it.constellation })
+        assertEquals(SignalFormat.ConstellationStats(Constellation.GPS, used = 2, seen = 3, avgCn0 = 41, maxCn0 = 42), stats[0])
+        assertEquals(8, stats[1].seen)
     }
 
     @Test
@@ -121,6 +169,11 @@ class SignalTest {
         val lines = SignalFormat.gnss(SignalPart(sats.map { it.copy(usedInFix = false) }), null)
         assertEquals("  no fix yet", lines[1].text)
         assertEquals("-- gnss 0/4 ----------------", lines[0].text)
+    }
+
+    @Test
+    fun fixWithoutAltitude() {
+        assertEquals("  fix ±4m now", SignalFormat.gnss(SignalPart(sats), GnssFix(4.0, 0))[1].text)
     }
 
     @Test
@@ -146,18 +199,31 @@ class SignalTest {
     }
 
     @Test
-    fun connectedWifiComesFirstThenByStrength() {
-        val lines = SignalFormat.wifi(SignalPart(nets))
+    fun wifiCountsBandsAndBusyChannelsThenLists() {
+        val lines = SignalFormat.wifi(SignalPart(nets + WifiNetwork("neighbour", "aa:bb:cc:dd:ee:04", -75, 2437)))
         assertEquals(
             listOf(
-                "-- wifi 3 ------------------",
-                "*home           -48 ch36  5G",
-                " (hidden)       -70 ch33  6G",
-                " coffee shop~   -81 ch6   2G",
+                "-- wifi 4 ------------------",
+                "  2G 2  5G 1  6G 1",
+                "  busy ch6:2",
+                " ssid             dBm  ch bd",
+                "*home             -48  36 5G",
+                " (hidden)         -70  33 6G",
+                " neighbour        -75   6 2G",
+                " coffee shop gu~  -81   6 2G",
             ),
             texts(lines),
         )
-        assertEquals(listOf(SignalLine.Kind.ACTIVE, SignalLine.Kind.ROW, SignalLine.Kind.DIM), lines.drop(1).map { it.kind })
+        assertEquals(
+            listOf(SignalLine.Kind.ACTIVE, SignalLine.Kind.ROW, SignalLine.Kind.ROW, SignalLine.Kind.DIM),
+            lines.drop(4).map { it.kind },
+        )
+        assertEquals(listOf(4, 2, 2, 1), lines.drop(4).map { it.level })
+    }
+
+    @Test
+    fun noBusyLineWhenEveryChannelHasOneNetwork() {
+        assertTrue(SignalFormat.wifi(SignalPart(nets)).none { it.text.startsWith("  busy") })
     }
 
     @Test
@@ -175,17 +241,21 @@ class SignalTest {
     }
 
     @Test
-    fun bluetoothByStrengthWithShortAddressesForUnnamed() {
+    fun bluetoothCountsThenListsByStrength() {
         val lines = SignalFormat.bluetooth(SignalPart(devices))
         assertEquals(
             listOf(
                 "-- bt 2 --------------------",
+                "  named 1  unnamed 1",
+                "  near 1  far 1",
+                " name               dBm",
                 " Pixel Buds Pro w~  -52 ####",
                 " 4C:..:9A:1F        -90 ....",
             ),
             texts(lines),
         )
-        assertEquals(SignalLine.Kind.DIM, lines[2].kind)
+        assertEquals(SignalLine.Kind.DIM, lines[5].kind)
+        assertEquals(4, lines[4].level)
         assertEquals("ab", SignalFormat.shortAddress("ab"))
     }
 
@@ -202,16 +272,19 @@ class SignalTest {
             listOf(
                 "-- cell --------------------",
                 "  allow location (tap)",
+                "",
                 "-- gnss --------------------",
                 "  gps is off",
+                "",
                 "-- wifi --------------------",
                 "  wifi is off",
+                "",
                 "-- bt ----------------------",
                 "  bluetooth is off",
             ),
             texts(lines),
         )
-        assertTrue(lines.filterIndexed { i, _ -> i % 2 == 1 }.all { it.kind == SignalLine.Kind.PROBLEM })
+        assertEquals(4, lines.count { it.kind == SignalLine.Kind.PROBLEM })
     }
 
     @Test
