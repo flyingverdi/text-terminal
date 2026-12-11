@@ -86,6 +86,9 @@ interface LauncherActions {
      */
     fun openSignal(section: SignalSection?): Boolean = false
 
+    /** Opens Sky and Time on [section], or on all of it when null. False if it could not open. */
+    fun openSky(section: SkySection?): Boolean = false
+
     /** The phone's IR blaster, or null if it has none. */
     fun irInfo(): IrInfo? = null
 
@@ -173,6 +176,9 @@ sealed interface Command {
      */
     data class Signal(val section: SignalSection?) : Command
 
+    /** `sky` opens Sky and Time; `sky sun` (or moon, iss, clock) on one part. */
+    data class Sky(val section: SkySection?) : Command
+
     /** `ir ...`: the IR remote. */
     data class Ir(val action: IrAction) : Command
 
@@ -220,6 +226,10 @@ object CommandParser {
         if (word == "sigview") {
             if (rest.isEmpty()) return Command.Signal(null)
             return SignalSection.named(rest)?.let { Command.Signal(it) } ?: Command.Usage(SIGNAL_USAGE)
+        }
+        if (word == "sky") {
+            if (rest.isEmpty()) return Command.Sky(null)
+            return SkySection.named(rest)?.let { Command.Sky(it) } ?: Command.Usage(SKY_USAGE)
         }
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
         if (word == "icon" || word == "icons") return IconParser.parse(rest)
@@ -271,6 +281,8 @@ object CommandParser {
     }
 
     private const val SIGNAL_USAGE = "usage: sigview [cell|gps|wifi|bt]"
+
+    private const val SKY_USAGE = "usage: sky [sun|moon|iss|clock]"
 
     private const val TIMER_USAGE = "usage: timer 5m [label]"
 
@@ -466,6 +478,11 @@ class CommandRunner(
                 Result(listOf(echo))
             } else {
                 Result(listOf(echo, error("sigview: not available")))
+            }
+            is Command.Sky -> if (actions.openSky(c.section)) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("sky: not available")))
             }
             is Command.Ir -> runIr(c.action, echo)
             is Command.Icon -> Result(listOf(echo) + runIcon(c.action))
@@ -680,6 +697,7 @@ class CommandRunner(
             "wallpaper  [plain]",
             "hack       [target]",
             "sigview    radio info",
+            "sky        sky + time",
             "ir         remote",
             "icon       status bar",
             "settings   android",
