@@ -79,6 +79,12 @@ interface LauncherActions {
      * [query] is null. False if no store or browser could open it.
      */
     fun findInStore(query: String?): Boolean = false
+
+    /** The phone's IR blaster, or null if it has none. */
+    fun irInfo(): IrInfo? = null
+
+    /** Sends [signal] from the IR blaster without waiting for it. False if it could not be sent. */
+    fun transmitIr(signal: IrSignal): Boolean = false
 }
 
 enum class StopwatchAction { START, STOP, LAP, RESET }
@@ -140,6 +146,9 @@ sealed interface Command {
     /** `add` opens the app store; `add <name>` searches it for new apps. */
     data class Add(val query: String?) : Command
 
+    /** `ir ...`: the IR remote. */
+    data class Ir(val action: IrAction) : Command
+
     /** A known command used wrongly, such as `volume loud`. */
     data class Usage(val message: String) : Command
     data object Clear : Command
@@ -178,6 +187,7 @@ object CommandParser {
             }
         }
         if (word == "hack") return Command.Hack(rest.ifEmpty { null })
+        if (word == "ir" || word == "remote") return IrParser.parse(rest)
         parseDevice(word, rest.lowercase())?.let { return it }
         return Command.Search(text)
     }
@@ -301,11 +311,23 @@ class CommandRunner(
 ) {
     /** The stopwatch; the caller saves it if it should survive a restart. */
     var stopwatch: Stopwatch = Stopwatch()
+
+    /** The IR remotes; the caller saves them when they change. */
+    var irRemotes: IrRemotes = IrRemotes()
+
+    /** RC5's toggle bit, flipped on every press. */
+    private var irToggle = false
     /**
      * Result of running a line. [clear] means wipe the log before adding
      * [lines]. [hack] is a script for the full-screen hack joke to play.
+     * [remote] is an IR remote to show full screen.
      */
-    data class Result(val lines: List<OutputLine>, val clear: Boolean = false, val hack: List<HackLine>? = null)
+    data class Result(
+        val lines: List<OutputLine>,
+        val clear: Boolean = false,
+        val hack: List<HackLine>? = null,
+        val remote: IrRemote? = null,
+    )
 
     fun run(input: String, apps: List<AppEntry>): Result {
         val echo = OutputLine("> ${input.trim()}", OutputLine.Kind.ECHO)
@@ -401,6 +423,7 @@ class CommandRunner(
                 Result(listOf(echo, error("wallpaper: not allowed here")))
             }
             is Command.Hack -> Result(listOf(echo, info("hack: just kidding ;)")), hack = HackScript.generate(c.target, random))
+            is Command.Ir -> runIr(c.action, echo)
             is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
             Command.Help -> Result(listOf(echo) + HELP.map(::info))
@@ -462,6 +485,74 @@ class CommandRunner(
         }
     }
 
+    private fun runIr(action: IrAction, echo: OutputLine): Result {
+        fun lines(vararg l: OutputLine) = Result(listOf(echo) + l)
+        fun noRemote(name: String) = lines(error("ir: no remote '$name'"), info("'ir' lists them"))
+        return when (action) {
+            IrAction.Help -> Result(listOf(echo) + IrRemotes.HELP.map(::info))
+            IrAction.Status -> {
+                val blaster = actions.irInfo()
+                val state = when {
+                    blaster == null -> error("ir: no IR blaster")
+                    blaster.frequencies.isEmpty() -> info("ir: ready")
+                    else -> info("ir: ready ${formatKhz(blaster.frequencies)}")
+                }
+                Result(
+                    listOf(echo, state) +
+                        irRemotes.all.map { info("  ${it.name.padEnd(10)} ${it.buttons.size} btn") } +
+                        info("'ir help' for more"),
+                )
+            }
+            is IrAction.Open -> {
+                val r = irRemotes.find(action.remote) ?: return noRemote(action.remote)
+                Result(listOf(echo), remote = r)
+            }
+            is IrAction.Send -> {
+                val r = irRemotes.find(action.remote) ?: return noRemote(action.remote)
+                val b = r.button(action.button)
+                    ?: return lines(error("ir: no button '${action.button}'"), info("'ir show ${r.name}' lists them"))
+                lines(pressIr(r, b))
+            }
+            is IrAction.Show -> {
+                val r = irRemotes.find(action.remote) ?: return noRemote(action.remote)
+                Result(listOf(echo) + r.buttons.map { info(fit("${it.name.padEnd(6)} ${it.code.format()}")) })
+            }
+            is IrAction.Add -> {
+                irRemotes = irRemotes.put(action.remote, action.button, action.code)
+                lines(info("ir: saved ${action.remote} ${action.button}"))
+            }
+            is IrAction.Remove -> {
+                val r = irRemotes.saved.firstOrNull { it.name == action.remote }
+                when {
+                    r == null && irRemotes.find(action.remote) != null -> lines(error("ir: built-in remote"))
+                    r == null -> noRemote(action.remote)
+                    action.button != null && r.button(action.button) == null -> lines(error("ir: no button '${action.button}'"))
+                    else -> {
+                        irRemotes = irRemotes.remove(action.remote, action.button)
+                        lines(info("ir: removed ${action.remote}${action.button?.let { " $it" } ?: ""}"))
+                    }
+                }
+            }
+        }
+    }
+
+    /** Sends one button; the remote screen calls this for each tap. Returns the line to show. */
+    fun pressIr(remote: IrRemote, button: IrButton): OutputLine {
+        val blaster = actions.irInfo() ?: return error("ir: no IR blaster")
+        val signal = button.code.signal(irToggle)
+        irToggle = !irToggle
+        if (!blaster.supports(signal.frequencyHz)) return error("ir: ${signal.frequencyHz / 1000} kHz unsupported")
+        return if (actions.transmitIr(signal)) info("ir: ${remote.name} ${button.name}") else error("ir: send failed")
+    }
+
+    private fun formatKhz(ranges: List<IntRange>): String {
+        val lo = ranges.minOf { it.first } / 1000
+        val hi = ranges.maxOf { it.last } / 1000
+        return if (lo == hi) "$lo kHz" else "$lo-$hi kHz"
+    }
+
+    private fun fit(text: String) = if (text.length <= 22) text else text.take(21) + "…"
+
     private fun runStopwatch(action: StopwatchAction?): List<OutputLine> {
         val now = clock()
         val sw = stopwatch
@@ -516,6 +607,7 @@ class CommandRunner(
             "leds       [settings]",
             "wallpaper  [plain]",
             "hack       [target]",
+            "ir         remote",
             "settings   android",
             "clear      clear log",
             "help       this list",
