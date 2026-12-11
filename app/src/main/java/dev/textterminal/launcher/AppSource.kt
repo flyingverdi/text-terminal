@@ -30,6 +30,7 @@ import java.time.ZoneId
 import dev.textterminal.core.LauncherActions
 import dev.textterminal.core.Outcome
 import dev.textterminal.core.RingerMode
+import dev.textterminal.core.SignalSection
 import dev.textterminal.core.Stopwatch
 import dev.textterminal.core.WallpaperStyle
 
@@ -103,6 +104,9 @@ class LauncherAppsSource(private val context: Context) : AppSource {
         )
         return tryStart(search("market://search")) || tryStart(search("https://play.google.com/store/search"))
     }
+
+    override fun openSignal(section: SignalSection?): Boolean =
+        tryStart(SignalActivity.intent(context, section))
 
     // --- Phone controls -------------------------------------------------
 
