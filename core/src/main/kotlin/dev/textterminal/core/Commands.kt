@@ -437,7 +437,7 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("wallpaper: not allowed here")))
             }
-            is Command.Hack -> Result(listOf(echo, info("hack: just kidding ;)")), hack = HackScript.generate(c.target, random))
+            is Command.Hack -> Result(listOf(echo, info("hack: just kidding :)")), hack = HackScript.generate(c.target, random))
             is Command.Signal -> if (actions.openSignal(c.section)) {
                 Result(listOf(echo))
             } else {

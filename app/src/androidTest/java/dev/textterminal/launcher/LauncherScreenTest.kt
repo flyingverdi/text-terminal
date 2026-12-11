@@ -213,7 +213,7 @@ class LauncherScreenTest {
         rule.onNodeWithText("ACCESS GRANTED").assertIsDisplayed()
         rule.onNodeWithTag(HackTags.SCREEN).performClick()
         rule.onNodeWithTag(HackTags.SCREEN).assertDoesNotExist()
-        rule.onNodeWithText("hack: just kidding ;)").assertIsDisplayed()
+        rule.onNodeWithText("hack: just kidding :)").assertIsDisplayed()
         assertEquals(emptyList<String>(), source.calls)
     }
 
