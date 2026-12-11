@@ -89,6 +89,12 @@ interface LauncherActions {
     /** Opens NFC Reader. False if it could not open. */
     fun openNfc(): Boolean = false
 
+    /**
+     * Opens Network Tools on [tab] (all tabs when null), running it on
+     * [host] when given. False if it could not open.
+     */
+    fun openNetTools(tab: NetTab?, host: String?): Boolean = false
+
     /** The phone's IR blaster, or null if it has none. */
     fun irInfo(): IrInfo? = null
 
@@ -179,6 +185,9 @@ sealed interface Command {
     /** `nfcview`: NFC Reader. Not `nfc`, so an app with NFC in its name still comes up. */
     data object Nfc : Command
 
+    /** `nettools`, `nettools ping 1.1.1.1`, `nettools lan`: the Network Tools app. */
+    data class NetTools(val tab: NetTab?, val host: String?) : Command
+
     /** `ir ...`: the IR remote. */
     data class Ir(val action: IrAction) : Command
 
@@ -228,6 +237,7 @@ object CommandParser {
             return SignalSection.named(rest)?.let { Command.Signal(it) } ?: Command.Usage(SIGNAL_USAGE)
         }
         if (word == "nfcview") return if (rest.isEmpty()) Command.Nfc else Command.Usage("usage: nfcview")
+        if (word == "nettools") return parseNetTools(rest)
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
         if (word == "icon" || word == "icons") return IconParser.parse(rest)
         parseDevice(word, rest.lowercase())?.let { return it }
@@ -277,6 +287,15 @@ object CommandParser {
         else -> null
     }
 
+    private fun parseNetTools(rest: String): Command {
+        if (rest.isEmpty()) return Command.NetTools(null, null)
+        val tab = NetTab.named(rest.substringBefore(' ')) ?: return Command.Usage(NET_USAGE)
+        val host = rest.substringAfter(' ', "").trim().ifEmpty { null }
+        if (host != null && !tab.takesHost) return Command.Usage(NET_USAGE)
+        return Command.NetTools(tab, host)
+    }
+
+    private const val NET_USAGE = "usage: nettools [ip|ping|trace|dns|lan] [host]"
     private const val SIGNAL_USAGE = "usage: sigview [cell|gps|wifi|bt]"
 
     private const val TIMER_USAGE = "usage: timer 5m [label]"
@@ -478,6 +497,11 @@ class CommandRunner(
                 Result(listOf(echo))
             } else {
                 Result(listOf(echo, error("nfcview: not available")))
+            }
+            is Command.NetTools -> if (actions.openNetTools(c.tab, c.host)) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("nettools: not available")))
             }
             is Command.Ir -> runIr(c.action, echo)
             is Command.Icon -> Result(listOf(echo) + runIcon(c.action))
@@ -693,6 +717,7 @@ class CommandRunner(
             "hack       [target]",
             "sigview    radio info",
             "nfcview    read a tag",
+            "nettools   ping, dns",
             "ir         remote",
             "icon       status bar",
             "settings   android",
