@@ -55,6 +55,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- nettools: reads the current network's addresses, gateway and DNS. Granted at install. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- ir: sends codes from the IR blaster. Granted at install. -->
     <uses-permission android:name="android.permission.TRANSMIT_IR" />
@@ -119,6 +121,23 @@
             android:name=".SignalLogService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <!--
+            Network Tools (`nettools`): ping, traceroute, DNS, public IP and
+            a LAN scan. Its own app and task, like Signal Viewer.
+        -->
+        <activity
+            android:name=".NetActivity"
+            android:exported="true"
+            android:label="@string/network_tools"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize"
+            android:taskAffinity="dev.textterminal.launcher.networktools">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <!--
             IR Remote: an app-list entry for the `ir` command. The remote lives
