@@ -3,5 +3,6 @@
     <!-- Side apps, listed in the app list (and in other launchers) under these names. -->
     <string name="signal_viewer">Signal Viewer</string>
     <string name="ir_remote">IR Remote</string>
+    <string name="network_tools">Network Tools</string>
     <string name="sky_and_time">Sky and Time</string>
 </resources>

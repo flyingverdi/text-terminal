@@ -86,6 +86,12 @@ interface LauncherActions {
      */
     fun openSignal(section: SignalSection?): Boolean = false
 
+    /**
+     * Opens Network Tools on [tab] (all tabs when null), running it on
+     * [host] when given. False if it could not open.
+     */
+    fun openNetTools(tab: NetTab?, host: String?): Boolean = false
+
     /** Opens Sky and Time on [section], or on all of it when null. False if it could not open. */
     fun openSky(section: SkySection?): Boolean = false
 
@@ -176,6 +182,9 @@ sealed interface Command {
      */
     data class Signal(val section: SignalSection?) : Command
 
+    /** `nettools`, `nettools ping 1.1.1.1`, `nettools lan`: the Network Tools app. */
+    data class NetTools(val tab: NetTab?, val host: String?) : Command
+
     /** `sky` opens Sky and Time; `sky sun` (or moon, iss, clock) on one part. */
     data class Sky(val section: SkySection?) : Command
 
@@ -227,6 +236,7 @@ object CommandParser {
             if (rest.isEmpty()) return Command.Signal(null)
             return SignalSection.named(rest)?.let { Command.Signal(it) } ?: Command.Usage(SIGNAL_USAGE)
         }
+        if (word == "nettools") return parseNetTools(rest)
         if (word == "sky") {
             if (rest.isEmpty()) return Command.Sky(null)
             return SkySection.named(rest)?.let { Command.Sky(it) } ?: Command.Usage(SKY_USAGE)
@@ -280,6 +290,15 @@ object CommandParser {
         else -> null
     }
 
+    private fun parseNetTools(rest: String): Command {
+        if (rest.isEmpty()) return Command.NetTools(null, null)
+        val tab = NetTab.named(rest.substringBefore(' ')) ?: return Command.Usage(NET_USAGE)
+        val host = rest.substringAfter(' ', "").trim().ifEmpty { null }
+        if (host != null && !tab.takesHost) return Command.Usage(NET_USAGE)
+        return Command.NetTools(tab, host)
+    }
+
+    private const val NET_USAGE = "usage: nettools [ip|ping|trace|dns|lan] [host]"
     private const val SIGNAL_USAGE = "usage: sigview [cell|gps|wifi|bt]"
 
     private const val SKY_USAGE = "usage: sky [sun|moon|iss|clock]"
@@ -478,6 +497,11 @@ class CommandRunner(
                 Result(listOf(echo))
             } else {
                 Result(listOf(echo, error("sigview: not available")))
+            }
+            is Command.NetTools -> if (actions.openNetTools(c.tab, c.host)) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("nettools: not available")))
             }
             is Command.Sky -> if (actions.openSky(c.section)) {
                 Result(listOf(echo))
@@ -697,6 +721,7 @@ class CommandRunner(
             "wallpaper  [plain]",
             "hack       [target]",
             "sigview    radio info",
+            "nettools   ping, dns",
             "sky        sky + time",
             "ir         remote",
             "icon       status bar",
