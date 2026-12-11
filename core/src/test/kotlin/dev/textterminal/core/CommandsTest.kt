@@ -66,6 +66,9 @@ private class FakeActions : LauncherActions {
     override fun currentWeather() = weather
     override fun weatherProblem() = weatherProblem
     override fun refreshWeather() { calls += "refresh weather" }
+
+    var hasStore = true
+    override fun findInStore(query: String?): Boolean { if (hasStore) calls += "store $query"; return hasStore }
 }
 
 private fun app(label: String, removable: Boolean = true) = AppEntry(label, "pkg.$label", "Main", removable)
@@ -190,6 +193,15 @@ class DeviceCommandParserTest {
     }
 
     @Test
+    fun add() {
+        assertEquals(Command.Add("signal"), p("add signal"))
+        assertEquals(Command.Add("Google Maps"), p("ADD  Google Maps "))
+        assertEquals(Command.Add("signal"), p("install signal"))
+        assertEquals(Command.Add(null), p("add"))
+        assertEquals("", CommandParser.filterText("add signal"))
+    }
+
+    @Test
     fun deviceCommandsShowTheFullList() {
         assertEquals("", CommandParser.filterText("volume 40"))
     }
@@ -233,6 +245,19 @@ class CommandRunnerTest {
         val r = runner.run("cam", apps)
         assertEquals(listOf("launch Camera"), actions.calls)
         assertTrue(r.lines.isEmpty())
+    }
+
+    @Test
+    fun addSearchesTheStore() {
+        assertEquals(listOf("> add signal", "add: searching for 'signal'"), texts(runner.run("add signal", apps)))
+        assertEquals(listOf("> add"), texts(runner.run("add", apps)))
+        assertEquals(listOf("store signal", "store null"), actions.calls)
+    }
+
+    @Test
+    fun addWithNoStoreSaysSo() {
+        actions.hasStore = false
+        assertEquals(listOf("> add signal", "add: no app store or browser"), texts(runner.run("add signal", apps)))
     }
 
     @Test

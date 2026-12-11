@@ -73,6 +73,12 @@ interface LauncherActions {
      * background. False if this phone does not let apps set wallpapers.
      */
     fun setWallpaper(style: WallpaperStyle): Boolean = false
+
+    /**
+     * Opens the app store: searching for [query], or its front page when
+     * [query] is null. False if no store or browser could open it.
+     */
+    fun findInStore(query: String?): Boolean = false
 }
 
 enum class StopwatchAction { START, STOP, LAP, RESET }
@@ -128,6 +134,9 @@ sealed interface Command {
     /** `wallpaper` snapshots the home screen onto the lock screen; `wallpaper plain` sets the plain background. */
     data class Wallpaper(val style: WallpaperStyle) : Command
 
+    /** `add` opens the app store; `add <name>` searches it for new apps. */
+    data class Add(val query: String?) : Command
+
     /** A known command used wrongly, such as `volume loud`. */
     data class Usage(val message: String) : Command
     data object Clear : Command
@@ -155,6 +164,7 @@ object CommandParser {
         val rest = text.substringAfter(' ', missingDelimiterValue = "").trim()
         verbs[word]?.let { return Command.OnApp(it, rest) }
         if (rest.isEmpty()) noArg[word]?.let { return it }
+        if (word == "add" || word == "install") return Command.Add(rest.ifEmpty { null })
         if (word == "timer") return parseTimer(rest)
         if (word == "alarm" || word == "alarms") return AlarmParser.parse(rest)
         if (word == "weather" || word == "wx") {
@@ -370,6 +380,11 @@ class CommandRunner(
                     else -> Result(listOf(echo, info("weather: loading")))
                 }
             }
+            is Command.Add -> when {
+                !actions.findInStore(c.query) -> Result(listOf(echo, error("add: no app store or browser")))
+                c.query == null -> Result(listOf(echo))
+                else -> Result(listOf(echo, info("add: searching for '${c.query}'")))
+            }
             is Command.StopwatchCmd -> Result(listOf(echo) + runStopwatch(c.action))
             is Command.Wallpaper -> if (actions.setWallpaper(c.style)) {
                 Result(listOf(echo, info("wallpaper: setting lock + home")))
@@ -478,6 +493,7 @@ class CommandRunner(
             "open <app> open app",
             "rm <app>   uninstall",
             "info <app> app info",
+            "add <app>  get an app",
             "flashlight [on|off]",
             "volume     [0-100]",
             "brightness [0-100]",

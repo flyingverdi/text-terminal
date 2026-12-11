@@ -79,6 +79,23 @@ class LauncherAppsSource(private val context: Context) : AppSource {
         start(Intent(Settings.ACTION_SETTINGS))
     }
 
+    /**
+     * market:// opens whichever store is installed (Play Store, or F-Droid,
+     * Aurora and others that handle it). With no store, Play's website opens
+     * in the browser instead.
+     */
+    override fun findInStore(query: String?): Boolean {
+        if (query == null) {
+            return tryStart(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MARKET)) ||
+                tryStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps")))
+        }
+        fun search(base: String) = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse(base).buildUpon().appendQueryParameter("q", query).appendQueryParameter("c", "apps").build(),
+        )
+        return tryStart(search("market://search")) || tryStart(search("https://play.google.com/store/search"))
+    }
+
     // --- Phone controls -------------------------------------------------
 
     private val camera = context.getSystemService(CameraManager::class.java)
