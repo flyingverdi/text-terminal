@@ -422,7 +422,7 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("wallpaper: not allowed here")))
             }
-            is Command.Hack -> Result(listOf(echo, info("hack: just kidding ;)")), hack = HackScript.generate(c.target, random))
+            is Command.Hack -> Result(listOf(echo, info("hack: just kidding :)")), hack = HackScript.generate(c.target, random))
             is Command.Ir -> runIr(c.action, echo)
             is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
