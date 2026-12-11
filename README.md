@@ -58,12 +58,31 @@ Type at the `>` prompt. Anything that isn't a command filters the list, and Ente
 | `alarm` | Shows the next alarm. `alarm 6:30am [weekdays\|mon,wed\|sat-sun] [label]` adds one in the Clock app; `alarm list` opens Clock to see or edit alarms; `alarm off [next\|7am\|label\|all]`; `alarm snooze`; `alarm help` |
 | `sw [start\|stop\|lap\|reset]` | Stopwatch (also `stopwatch`). While it has time on it, a green line under the clock shows it. `sw` alone prints the time and laps. |
 | `leds [settings]` | Shows the Jelly Star's rear LED settings; `leds settings` opens Unihertz's LED app to change them |
+| `wallpaper [plain]` | Sets matching Gotham wallpapers on the lock and home screens (see below); `plain` sets the plain background on both |
 | `settings` | Android settings |
 | `clear` | Clear the output |
 | `help` | List the commands |
 
 `<app>` can be part of a name. If it matches several apps, nothing happens and the matches are listed.
 Type a command and a space, then tap an app to run it on that app (for example `rm ` then tap Camera).
+
+## Lock and home screen
+
+`wallpaper` draws two wallpapers at the screen's size and sets them, replacing the current ones
+(Android keeps no copy of the old wallpaper, so save it first if you want it back):
+
+- **Lock screen:** the Gotham background with faint scanlines and a dim boot log
+  (`[ ok ] session locked`, `$ unlock --swipe-up`, a block cursor) below the clock, clear of the shortcuts at the bottom.
+- **Home screen:** the background with scanlines and no text. The launcher covers it,
+  but it shows in app open/close animations and Android picks its system accent colours from it.
+
+Android doesn't let a launcher draw on the lock screen itself; the clock, notifications and
+shortcuts there are drawn by the system. To finish the look, turn on **Settings > Display > Dark theme**
+so quick settings and notifications are dark too, and if the phone's wallpaper settings offer lock screen
+clock styles, pick the thinnest one.
+
+`./gradlew :core:test` writes previews of every wallpaper at the Jelly Star's 480×854 to
+`core/build/wallpaper-preview/`.
 
 ## Power use
 

@@ -67,6 +67,12 @@ interface LauncherActions {
 
     /** Fetches fresh weather now; it shows up under the clock when it arrives. */
     fun refreshWeather() {}
+
+    /**
+     * Draws [style] and sets it as the lock and home screen wallpapers, in the
+     * background. False if this phone does not let apps set wallpapers.
+     */
+    fun setWallpaper(style: WallpaperStyle): Boolean = false
 }
 
 enum class StopwatchAction { START, STOP, LAP, RESET }
@@ -118,6 +124,9 @@ sealed interface Command {
 
     /** `weather` prints details; `weather refresh` fetches now. */
     data class WeatherCmd(val refresh: Boolean) : Command
+
+    /** `wallpaper` sets the Gotham lock and home wallpapers; `wallpaper plain` a plain one. */
+    data class Wallpaper(val style: WallpaperStyle) : Command
 
     /** A known command used wrongly, such as `volume loud`. */
     data class Usage(val message: String) : Command
@@ -188,6 +197,11 @@ object CommandParser {
             "lap", "split" -> Command.StopwatchCmd(StopwatchAction.LAP)
             "reset" -> Command.StopwatchCmd(StopwatchAction.RESET)
             else -> Command.Usage("usage: $word [start|stop|lap|reset]")
+        }
+        "wallpaper", "wall" -> when (arg) {
+            "", "terminal", "set" -> Command.Wallpaper(WallpaperStyle.TERMINAL)
+            "plain" -> Command.Wallpaper(WallpaperStyle.PLAIN)
+            else -> Command.Usage("usage: wallpaper [plain]")
         }
         "leds", "led" -> when (arg) {
             "" -> Command.Leds(open = false)
@@ -357,6 +371,11 @@ class CommandRunner(
                 }
             }
             is Command.StopwatchCmd -> Result(listOf(echo) + runStopwatch(c.action))
+            is Command.Wallpaper -> if (actions.setWallpaper(c.style)) {
+                Result(listOf(echo, info("wallpaper: setting lock + home")))
+            } else {
+                Result(listOf(echo, error("wallpaper: not allowed here")))
+            }
             is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
             Command.Help -> Result(listOf(echo) + HELP.map(::info))
@@ -469,6 +488,7 @@ class CommandRunner(
             "weather    [refresh]",
             "sw         stopwatch",
             "leds       [settings]",
+            "wallpaper  [plain]",
             "settings   android",
             "clear      clear log",
             "help       this list",

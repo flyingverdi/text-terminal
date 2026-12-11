@@ -26,6 +26,7 @@ import dev.textterminal.core.LauncherActions
 import dev.textterminal.core.Outcome
 import dev.textterminal.core.RingerMode
 import dev.textterminal.core.Stopwatch
+import dev.textterminal.core.WallpaperStyle
 
 /** Where the launcher gets its app list from, and how it acts on apps. Swapped for a fake in tests. */
 interface AppSource : LauncherActions {
@@ -291,6 +292,10 @@ class LauncherAppsSource(private val context: Context) : AppSource {
     private fun start(intent: Intent) {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+
+    private val wallpaper by lazy { WallpaperPainter(context) }
+
+    override fun setWallpaper(style: WallpaperStyle): Boolean = wallpaper.set(style)
 
     private companion object {
         const val LED_SETTINGS_PACKAGE = "com.agui.ledsettings"
