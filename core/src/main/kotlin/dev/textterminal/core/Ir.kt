@@ -202,7 +202,8 @@ object IrCodes {
         return IrCode.Raw(freq, if (times.size % 2 == 0) times.dropLast(1) else times)
     }
 
-    private fun check(code: IrCode) {
+    /** Throws if Android would refuse to send [code]. */
+    fun check(code: IrCode) {
         val s = code.signal()
         require(s.pattern.isNotEmpty() && s.pattern.all { it > 0 }) { "ir: empty code" }
         require(s.durationUs <= MAX_DURATION_US) { "ir: code over 2s" }
@@ -289,10 +290,22 @@ data class IrRemotes(val saved: List<IrRemote> = emptyList()) {
             IrRemote(name, buttons.map { (n, c) -> IrButton(n, c) }, builtIn = true)
 
         /**
-         * Common TV codes, from Flipper Zero's universal TV remote. Most TVs of
-         * these brands answer to them; for anything else, add your own.
+         * Built-in remotes: common TV codes from Flipper Zero's universal TV
+         * remote, which most TVs of those brands answer to, then the remotes
+         * kept as Flipper .ir files in this package's `ir/` resources.
          */
-        val PRESETS = listOf(
+        val PRESETS: List<IrRemote> by lazy { TV_PRESETS + FILES.map(::loadBuiltIn) }
+
+        /** The `.ir` files under resources/dev/textterminal/core/ir/, by remote name. */
+        val FILES = listOf("vizio", "pioneer")
+
+        private fun loadBuiltIn(name: String): IrRemote {
+            val text = IrRemotes::class.java.getResourceAsStream("ir/$name.ir")?.use { it.readBytes().decodeToString() }
+                ?: error("missing ir/$name.ir")
+            return IrRemote(name, FlipperIr.parse(text).buttons, builtIn = true)
+        }
+
+        private val TV_PRESETS = listOf(
             preset(
                 "samsung",
                 "power" to IrCode.Samsung32(0x07, 0x02),

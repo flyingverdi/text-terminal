@@ -105,8 +105,10 @@ ir show tv       # list a remote's codes
 ir rm tv [button]
 ```
 
-Samsung, LG and Sony TV remotes (power, vol+/-, mute, ch+/-) are built in, from Flipper's universal TV
-remote. Adding a button to one saves your own copy; `ir rm` on that copy brings the built-in back.
+Built in: Samsung, LG and Sony TV remotes (power, vol+/-, mute, ch+/-) from Flipper's universal TV
+remote, plus `vizio` (Vizio TV, 38 buttons) and `pioneer` (Pioneer VSX-921 receiver, 56 buttons). Those two are
+Flipper `.ir` files in `core/src/main/resources/dev/textterminal/core/ir/`, trimmed to the useful buttons with
+short names by `scripts/trim-ir.py`. To add another, trim its `.ir` file the same way and list it in `IrRemotes.FILES`. Adding a button to one saves your own copy; `ir rm` on that copy brings the built-in back.
 Remotes are saved on the phone. Nothing runs until a button is pressed.
 
 ## Power use
