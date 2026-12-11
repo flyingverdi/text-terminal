@@ -69,6 +69,12 @@ interface LauncherActions {
     fun refreshWeather() {}
 
     /**
+     * Draws [style] and sets it as the lock and home screen wallpapers, in the
+     * background. False if this phone does not let apps set wallpapers.
+     */
+    fun setWallpaper(style: WallpaperStyle): Boolean = false
+
+    /**
      * Opens the app store: searching for [query], or its front page when
      * [query] is null. False if no store or browser could open it.
      */
@@ -124,6 +130,9 @@ sealed interface Command {
 
     /** `weather` prints details; `weather refresh` fetches now. */
     data class WeatherCmd(val refresh: Boolean) : Command
+
+    /** `wallpaper` puts the divider and prompt on the lock screen; `wallpaper plain` sets the plain background. */
+    data class Wallpaper(val style: WallpaperStyle) : Command
 
     /** `hack [target]`: the joke movie-hacking screen. Null [target] picks one. */
     data class Hack(val target: String?) : Command
@@ -202,6 +211,11 @@ object CommandParser {
             "lap", "split" -> Command.StopwatchCmd(StopwatchAction.LAP)
             "reset" -> Command.StopwatchCmd(StopwatchAction.RESET)
             else -> Command.Usage("usage: $word [start|stop|lap|reset]")
+        }
+        "wallpaper", "wall" -> when (arg) {
+            "", "terminal", "set" -> Command.Wallpaper(WallpaperStyle.TERMINAL)
+            "plain" -> Command.Wallpaper(WallpaperStyle.PLAIN)
+            else -> Command.Usage("usage: wallpaper [plain]")
         }
         "leds", "led" -> when (arg) {
             "" -> Command.Leds(open = false)
@@ -381,6 +395,11 @@ class CommandRunner(
                 else -> Result(listOf(echo, info("add: searching for '${c.query}'")))
             }
             is Command.StopwatchCmd -> Result(listOf(echo) + runStopwatch(c.action))
+            is Command.Wallpaper -> if (actions.setWallpaper(c.style)) {
+                Result(listOf(echo, info("wallpaper: setting lock + home")))
+            } else {
+                Result(listOf(echo, error("wallpaper: not allowed here")))
+            }
             is Command.Hack -> Result(listOf(echo, info("hack: just kidding ;)")), hack = HackScript.generate(c.target, random))
             is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
@@ -495,6 +514,7 @@ class CommandRunner(
             "weather    [refresh]",
             "sw         stopwatch",
             "leds       [settings]",
+            "wallpaper  [plain]",
             "hack       [target]",
             "settings   android",
             "clear      clear log",
