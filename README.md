@@ -48,6 +48,7 @@ Type at the `>` prompt. Anything that isn't a command filters the list, and Ente
 | `open <app>` | Open an app |
 | `rm <app>` / `uninstall <app>` | Uninstall an app. Android shows its own confirmation; system apps are refused. |
 | `info <app>` | Android's App info page |
+| `add <name>` / `install <name>` | Searches the app store (Play Store, or whichever store handles store links) for new apps; `add` alone opens the store. Without a store, Play's website opens in the browser. |
 | `flashlight [on\|off]` | Flashlight; no argument toggles |
 | `volume [0-100]` | Media volume; no number shows the current level |
 | `brightness [0-100]` | Screen brightness (turns adaptive brightness off). Asks once for "Modify system settings". |
