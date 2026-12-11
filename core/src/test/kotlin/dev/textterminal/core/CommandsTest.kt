@@ -72,6 +72,16 @@ private class FakeActions : LauncherActions {
 
     var hasSignal = true
     override fun openSignal(section: SignalSection?): Boolean { if (hasSignal) calls += "signal $section"; return hasSignal }
+
+    var hiddenIcons: Set<String>? = setOf("rotate", "headset")
+    var canWriteIcons = true
+    override fun hiddenStatusIcons() = hiddenIcons
+    override fun setHiddenStatusIcons(slots: Set<String>?): Boolean {
+        if (!canWriteIcons) return false
+        hiddenIcons = slots ?: StatusIcons.DEFAULT_HIDDEN
+        calls += "icons ${hiddenIcons?.sorted()}"
+        return true
+    }
 }
 
 private fun app(label: String, removable: Boolean = true) = AppEntry(label, "pkg.$label", "Main", removable)
@@ -565,5 +575,70 @@ class CommandRunnerTest {
     fun tapWithoutCommandOpensTheApp() {
         runner.runOnTap("cam", apps[2])
         assertEquals(listOf("launch Camera"), actions.calls)
+    }
+}
+
+class IconCommandTest {
+    private val actions = FakeActions()
+    private val runner = CommandRunner(actions) { 0L }
+    private fun texts(input: String) = runner.run(input, apps).lines.map { it.text }
+
+    @Test
+    fun parsesHideShowAndAliases() {
+        assertEquals(Command.Icon(IconAction.List), CommandParser.parse("icon"))
+        assertEquals(Command.Icon(IconAction.List), CommandParser.parse("icons"))
+        assertEquals(Command.Icon(IconAction.Set(true, listOf("alarm_clock"))), CommandParser.parse("icon hide alarm"))
+        assertEquals(Command.Icon(IconAction.Set(false, listOf("wifi", "bluetooth"))), CommandParser.parse("ICON show wifi, bt"))
+        assertEquals(Command.Icon(IconAction.Set(true, listOf("ime"))), CommandParser.parse("icon hide ime"))
+        assertEquals(Command.Icon(IconAction.Reset), CommandParser.parse("icon reset"))
+        assertIs<Command.Usage>(CommandParser.parse("icon hide"))
+        assertIs<Command.Usage>(CommandParser.parse("icon blue"))
+    }
+
+    @Test
+    fun listsHiddenIcons() {
+        assertEquals(listOf("> icon", "hidden:", "  headset", "  rotate", "'icon help' for more"), texts("icon"))
+        actions.hiddenIcons = emptySet()
+        assertEquals("icon: none hidden", texts("icon")[1])
+    }
+
+    @Test
+    fun hideAndShowEditTheList() {
+        assertEquals(listOf("> icon hide alarm", "icon: hid alarm_clock"), texts("icon hide alarm"))
+        assertEquals(setOf("rotate", "headset", "alarm_clock"), actions.hiddenIcons)
+        texts("icon show rotate headset")
+        assertEquals(setOf("alarm_clock"), actions.hiddenIcons)
+        texts("icon reset")
+        assertEquals(StatusIcons.DEFAULT_HIDDEN, actions.hiddenIcons)
+    }
+
+    @Test
+    fun hidingWhenTheListIsUnknownStartsFromTheDefault() {
+        actions.hiddenIcons = null
+        texts("icon hide wifi")
+        assertEquals(setOf("rotate", "headset", "wifi"), actions.hiddenIcons)
+    }
+
+    @Test
+    fun withoutTheGrantItPrintsTheAdbCommand() {
+        actions.canWriteIcons = false
+        val lines = texts("icon hide wifi")
+        assertTrue(lines.last().startsWith("adb shell pm grant dev.textterminal.launcher "))
+        assertTrue(lines.last().endsWith("WRITE_SECURE_SETTINGS"))
+        assertEquals(setOf("rotate", "headset"), actions.hiddenIcons)
+    }
+
+    @Test
+    fun settingValueRoundTrips() {
+        assertEquals(StatusIcons.DEFAULT_HIDDEN, StatusIcons.parse(null))
+        assertEquals(emptySet(), StatusIcons.parse(""))
+        assertEquals(setOf("wifi", "zen"), StatusIcons.parse(" zen,wifi,,"))
+        assertEquals("wifi,zen", StatusIcons.format(setOf("zen", "wifi")))
+    }
+
+    @Test
+    fun helpAndNamesFitTheScreen() {
+        (StatusIcons.HELP + StatusIcons.wrap(StatusIcons.KNOWN)).forEach { assertTrue(it.length <= 22, "too wide: $it") }
+        assertEquals(StatusIcons.KNOWN, StatusIcons.wrap(StatusIcons.KNOWN).flatMap { it.split(' ') })
     }
 }

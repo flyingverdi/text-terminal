@@ -91,6 +91,21 @@ interface LauncherActions {
 
     /** Sends [signal] from the IR blaster without waiting for it. False if it could not be sent. */
     fun transmitIr(signal: IrSignal): Boolean = false
+
+    /**
+     * Status bar icon slots hidden now (see [StatusIcons]), or null when the
+     * phone won't say and the launcher has no saved copy.
+     */
+    fun hiddenStatusIcons(): Set<String>? = null
+
+    /**
+     * Hides exactly [slots] from the status bar; null restores the phone's
+     * default. False when the one-time adb grant of WRITE_SECURE_SETTINGS is missing.
+     */
+    fun setHiddenStatusIcons(slots: Set<String>?): Boolean = false
+
+    /** This app's package name, for the adb grant line. */
+    fun ownPackage(): String = "dev.textterminal.launcher"
 }
 
 enum class StopwatchAction { START, STOP, LAP, RESET }
@@ -158,6 +173,9 @@ sealed interface Command {
     /** `ir ...`: the IR remote. */
     data class Ir(val action: IrAction) : Command
 
+    /** `icon`, `icon hide alarm`, `icon show wifi`: status bar icons. */
+    data class Icon(val action: IconAction) : Command
+
     /** A known command used wrongly, such as `volume loud`. */
     data class Usage(val message: String) : Command
     data object Clear : Command
@@ -201,6 +219,7 @@ object CommandParser {
             return SignalSection.named(rest)?.let { Command.Signal(it) } ?: Command.Usage(SIGNAL_USAGE)
         }
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
+        if (word == "icon" || word == "icons") return IconParser.parse(rest)
         parseDevice(word, rest.lowercase())?.let { return it }
         return Command.Search(text)
     }
@@ -444,6 +463,7 @@ class CommandRunner(
                 Result(listOf(echo, error("signal: not available")))
             }
             is Command.Ir -> runIr(c.action, echo)
+            is Command.Icon -> Result(listOf(echo) + runIcon(c.action))
             is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
             Command.Help -> Result(listOf(echo) + HELP.map(::info))
@@ -556,6 +576,28 @@ class CommandRunner(
         }
     }
 
+    private fun runIcon(action: IconAction): List<OutputLine> {
+        val noGrant = StatusIcons.grantLines(actions.ownPackage()).mapIndexed { i, t -> if (i == 0) error(t) else info(t) }
+        fun shown(hidden: Set<String>) =
+            if (hidden.isEmpty()) listOf(info("icon: none hidden")) else listOf(info("hidden:")) + hidden.sorted().map { info("  $it") }
+        return when (action) {
+            IconAction.Help -> StatusIcons.HELP.map(::info)
+            IconAction.Names -> StatusIcons.wrap(StatusIcons.KNOWN).map(::info)
+            IconAction.List -> {
+                val hidden = actions.hiddenStatusIcons() ?: return listOf(info("icon: unknown"), info("'icon help' for more"))
+                shown(hidden) + info("'icon help' for more")
+            }
+            IconAction.Reset -> if (actions.setHiddenStatusIcons(null)) listOf(info("icon: phone default")) else noGrant
+            is IconAction.Set -> {
+                val before = actions.hiddenStatusIcons() ?: StatusIcons.DEFAULT_HIDDEN
+                val after = if (action.hide) before + action.slots else before - action.slots.toSet()
+                if (!actions.setHiddenStatusIcons(after)) return noGrant
+                val verb = if (action.hide) "hid" else "showing"
+                listOf(info(fit("icon: $verb ${action.slots.joinToString(" ")}")))
+            }
+        }
+    }
+
     /** Sends one button; the remote screen calls this for each tap. Returns the line to show. */
     fun pressIr(remote: IrRemote, button: IrButton): OutputLine {
         val blaster = actions.irInfo() ?: return error("ir: no IR blaster")
@@ -629,6 +671,7 @@ class CommandRunner(
             "hack       [target]",
             "signal     radio info",
             "ir         remote",
+            "icon       status bar",
             "settings   android",
             "clear      clear log",
             "help       this list",
