@@ -335,13 +335,15 @@ class CommandRunner(
     /**
      * Result of running a line. [clear] means wipe the log before adding
      * [lines]. [hack] is a script for the full-screen hack joke to play.
-     * [remote] is an IR remote to show full screen.
+     * [remote] is an IR remote to show full screen; [heli] opens the
+     * helicopter controller on that channel.
      */
     data class Result(
         val lines: List<OutputLine>,
         val clear: Boolean = false,
         val hack: List<HackLine>? = null,
         val remote: IrRemote? = null,
+        val heli: SymaChannel? = null,
     )
 
     fun run(input: String, apps: List<AppEntry>): Result {
@@ -536,6 +538,11 @@ class CommandRunner(
             is IrAction.Show -> {
                 val r = irRemotes.find(action.remote) ?: return noRemote(action.remote)
                 Result(listOf(echo) + r.buttons.map { info(fit("${it.name.padEnd(6)} ${it.code.format()}")) })
+            }
+            is IrAction.Heli -> if (actions.irInfo() == null) {
+                lines(error("ir: no IR blaster"))
+            } else {
+                Result(listOf(echo, info("heli: channel ${action.channel.name.lowercase()}")), heli = action.channel)
             }
             is IrAction.Add -> {
                 irRemotes = irRemotes.put(action.remote, action.button, action.code)

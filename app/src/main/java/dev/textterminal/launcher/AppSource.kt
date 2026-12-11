@@ -342,14 +342,20 @@ class LauncherAppsSource(private val context: Context) : AppSource {
         }
     }
 
+    /** True while a code is waiting or playing, so a held button or the helicopter stream can't pile up a backlog. */
+    private val irBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+
     override fun transmitIr(signal: IrSignal): Boolean {
         val ir = ir ?: return false
+        if (!irBusy.compareAndSet(false, true)) return true
         val pattern = signal.pattern.toIntArray()
         irSender.execute {
             try {
                 ir.transmit(signal.frequencyHz, pattern)
             } catch (e: RuntimeException) {
                 android.util.Log.w("text-terminal", "IR transmit failed", e)
+            } finally {
+                irBusy.set(false)
             }
         }
         return true

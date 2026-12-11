@@ -103,6 +103,7 @@ ir add amp on pronto 0000 006d … # any code as Pronto hex
 ir add amp off raw 38000 9000 4500 560 …   # any code as on/off microseconds
 ir show tv       # list a remote's codes
 ir rm tv [button]
+ir heli [a|b]    # fly a Syma S107G helicopter (see below)
 ```
 
 Built in: Samsung, LG and Sony TV remotes (power, vol+/-, mute, ch+/-) from Flipper's universal TV
@@ -110,6 +111,13 @@ remote, plus `vizio` (Vizio TV, 38 buttons) and `pioneer` (Pioneer VSX-921 recei
 Flipper `.ir` files in `core/src/main/resources/dev/textterminal/core/ir/`, trimmed to the useful buttons with
 short names by `scripts/trim-ir.py`. To add another, trim its `.ir` file the same way and list it in `IrRemotes.FILES`. Adding a button to one saves your own copy; `ir rm` on that copy brings the built-in back.
 Remotes are saved on the phone. Nothing runs until a button is pressed.
+
+`ir heli` is a controller for the Syma S107G toy helicopter. The left bar is the throttle (it stays
+where you leave it), the right pad steers and springs back to centre, `[trim<]`/`[trim>]` fix a slow spin
+and `[cut]` drops the throttle. The helicopter needs a steady stream, so while this screen is open it sends
+one frame every 120 ms; leaving it stops the stream and the helicopter powers down. Use `ir heli b` if
+the helicopter's channel switch is on B. The protocol is from hobbyists' reverse engineering
+(header 2 ms, 32 bits: yaw, pitch, channel+throttle, trim).
 
 ## Power use
 

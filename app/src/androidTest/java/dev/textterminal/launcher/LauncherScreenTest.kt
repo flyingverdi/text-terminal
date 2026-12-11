@@ -6,6 +6,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -23,6 +25,7 @@ import dev.textterminal.core.Weather
 import dev.textterminal.core.WeatherFormat
 import dev.textterminal.core.RingerMode
 import dev.textterminal.launcher.ui.HackTags
+import dev.textterminal.launcher.ui.HeliTags
 import dev.textterminal.launcher.ui.IrTags
 import dev.textterminal.launcher.ui.LauncherRoute
 import dev.textterminal.launcher.ui.Tags
@@ -240,6 +243,34 @@ class LauncherScreenTest {
         assertEquals(listOf("ir 38000"), source.calls)
         rule.onNodeWithTag(IrTags.EXIT).performClick()
         rule.onNodeWithTag(IrTags.SCREEN).assertDoesNotExist()
+    }
+
+    @Test
+    fun heliStreamsFramesWhileShowing() {
+        show()
+        type("ir heli")
+        enter()
+        rule.onNodeWithTag(HeliTags.SCREEN).assertIsDisplayed()
+        rule.onNodeWithText("thr   0 yaw  63").assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(1_000)
+        val sent = source.calls.count { it == "ir 38000" }
+        assert(sent >= 5) { "only $sent frames in a second" }
+
+        // Touching the top of the throttle bar sets full throttle, and it stays there.
+        rule.onNodeWithTag(HeliTags.THROTTLE).performTouchInput { down(Offset(centerX, 1f)); up() }
+        rule.onNodeWithText("thr 127", substring = true).assertIsDisplayed()
+        rule.onNodeWithTag(HeliTags.CUT).performClick()
+        rule.onNodeWithText("thr   0", substring = true).assertIsDisplayed()
+
+        // The steering pad springs back to centre when let go.
+        rule.onNodeWithTag(HeliTags.STICK).performTouchInput { down(Offset(1f, centerY)); up() }
+        rule.onNodeWithText("yaw  63", substring = true).assertIsDisplayed()
+
+        rule.onNodeWithTag(HeliTags.EXIT).performClick()
+        rule.onNodeWithTag(HeliTags.SCREEN).assertDoesNotExist()
+        val after = source.calls.size
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(after, source.calls.size)
     }
 
     @Test

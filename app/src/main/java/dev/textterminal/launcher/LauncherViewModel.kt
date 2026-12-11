@@ -9,6 +9,8 @@ import dev.textterminal.core.CommandParser
 import dev.textterminal.core.CommandRunner
 import dev.textterminal.core.HackLine
 import dev.textterminal.core.IrRemote
+import dev.textterminal.core.SymaChannel
+import dev.textterminal.core.SymaFrame
 import dev.textterminal.core.OutputLine
 import dev.textterminal.core.LauncherActions
 import dev.textterminal.core.Stopwatch
@@ -98,6 +100,20 @@ class LauncherViewModel(
         _remote.value = null
     }
 
+    private val _heli = MutableStateFlow<SymaChannel?>(null)
+
+    /** The channel of the helicopter controller while it is showing, else null. */
+    val heli: StateFlow<SymaChannel?> = _heli.asStateFlow()
+
+    /** One frame of the helicopter stream; the controller screen calls this every [SymaFrame.PERIOD_MS]. */
+    fun sendHeli(frame: SymaFrame) {
+        actions.transmitIr(frame.signal())
+    }
+
+    fun closeHeli() {
+        _heli.value = null
+    }
+
     val visibleApps: StateFlow<List<AppEntry>> =
         combine(allApps, query) { apps, q -> AppFilter.filter(apps, CommandParser.filterText(q)) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -153,6 +169,7 @@ class LauncherViewModel(
     fun reset() {
         _hack.value = null
         _remote.value = null
+        _heli.value = null
         query.value = ""
         _output.value = emptyList()
     }
@@ -164,6 +181,7 @@ class LauncherViewModel(
         }
         result.hack?.let { _hack.value = it }
         result.remote?.let { _remote.value = RemoteUi(it) }
+        result.heli?.let { _heli.value = it }
         if (runner.irRemotes != savedIr) {
             savedIr = runner.irRemotes
             source.saveIrRemotes(savedIr)
