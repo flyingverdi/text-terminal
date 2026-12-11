@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import android.os.SystemClock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,8 @@ class LauncherViewModel(
     /** Null turns the weather lines off. */
     private val weatherSource: WeatherSource? = null,
     private val wallClock: () -> LocalDateTime = { LocalDateTime.now() },
+    /** How long an error stays above the prompt before it clears itself. */
+    private val errorLingerMs: Long = ERROR_LINGER_MS,
 ) : ViewModel() {
     private val allApps = MutableStateFlow<List<AppEntry>>(emptyList())
 
@@ -70,8 +73,13 @@ class LauncherViewModel(
 
     private val _output = MutableStateFlow<List<OutputLine>>(emptyList())
 
-    /** Lines printed above the prompt, newest last. */
+    /**
+     * Lines printed above the prompt by the last command only; each command
+     * replaces the one before so the small screen never fills up. Errors clear
+     * themselves after [errorLingerMs], or as soon as the user types again.
+     */
     val output: StateFlow<List<OutputLine>> = _output.asStateFlow()
+    private var errorJob: Job? = null
 
     private val _hack = MutableStateFlow<List<HackLine>?>(null)
 
@@ -153,6 +161,12 @@ class LauncherViewModel(
         }
     }
 
+    /** Typing at the prompt. A new keystroke dismisses a showing error. */
+    fun type(text: String) {
+        if (text.isNotEmpty() && hasError()) clearOutput()
+        query.value = text
+    }
+
     /** Enter at the prompt. */
     fun submit() {
         show(runner.run(query.value, allApps.value))
@@ -171,6 +185,13 @@ class LauncherViewModel(
         _remote.value = null
         _heli.value = null
         query.value = ""
+        clearOutput()
+    }
+
+    private fun hasError() = _output.value.any { it.kind == OutputLine.Kind.ERROR }
+
+    private fun clearOutput() {
+        errorJob?.cancel()
         _output.value = emptyList()
     }
 
@@ -186,8 +207,17 @@ class LauncherViewModel(
             savedIr = runner.irRemotes
             source.saveIrRemotes(savedIr)
         }
-        val base = if (result.clear) emptyList() else _output.value
-        _output.value = (base + result.lines).takeLast(MAX_OUTPUT_LINES)
+        // Only the latest command's lines are kept (an empty Enter keeps what is there).
+        if (result.lines.isEmpty() && !result.clear) return
+        errorJob?.cancel()
+        _output.value = result.lines.takeLast(MAX_OUTPUT_LINES)
+        if (hasError()) {
+            val shown = _output.value
+            errorJob = viewModelScope.launch {
+                delay(errorLingerMs)
+                if (_output.value === shown) _output.value = emptyList()
+            }
+        }
     }
 
     override fun onCleared() {
@@ -199,6 +229,9 @@ class LauncherViewModel(
 
         /** Shown under the clock until location is allowed; tapping it asks. Fits the screen. */
         const val NEEDS_LOCATION = "weather: tap to allow"
+
+        /** Long enough to read a one-line error. */
+        const val ERROR_LINGER_MS = 4_000L
 
         /** Enough for the help text plus its echo line. */
         const val MAX_OUTPUT_LINES = 24
