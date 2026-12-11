@@ -44,7 +44,9 @@ class SignalScreenTest {
         rule.setContent { TerminalTheme { SignalScreen(snapshot) } }
         rule.onNodeWithTag(SignalTags.SCREEN).assertIsDisplayed()
         rule.onNodeWithText("*LTE  b66 pci301 ch66986").assertIsDisplayed()
-        rule.onNodeWithText("*home             -48  36 5G").assertExists()
+        // Further down the list since the channel map and sky plot went in.
+        rule.onNodeWithTag(SignalTags.LIST).performScrollToNode(hasText("*home             -48  36 5G"))
+        rule.onNodeWithText("*home             -48  36 5G").assertIsDisplayed()
 
         rule.onNodeWithTag(SignalTags.tab(SignalSection.WIFI)).performClick()
         rule.onNodeWithText("*home             -48  36 5G").assertIsDisplayed()
