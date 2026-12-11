@@ -38,6 +38,7 @@ fun LauncherRoute(
     val weather by viewModel.weather.collectAsStateWithLifecycle()
     val hack by viewModel.hack.collectAsStateWithLifecycle()
     val remote by viewModel.remote.collectAsStateWithLifecycle()
+    val heli by viewModel.heli.collectAsStateWithLifecycle()
 
     // While the stopwatch runs and the screen is visible, redraw once a second.
     var tick by remember { mutableLongStateOf(viewModel.now()) }
@@ -91,6 +92,9 @@ fun LauncherRoute(
 
         // `ir <remote>` shows its buttons until Back or [exit].
         remote?.let { IrRemoteScreen(it.remote, it.status, onPress = viewModel::pressIr, onExit = viewModel::closeRemote) }
+
+        // `ir heli` streams stick positions to a Syma S107G while it shows.
+        heli?.let { HeliScreen(it, onSend = viewModel::sendHeli, onExit = viewModel::closeHeli) }
     }
 }
 

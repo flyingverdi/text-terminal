@@ -378,6 +378,16 @@ class IrCommandTest {
     }
 
     @Test
+    fun heliNeedsTheBlaster() {
+        val r = run("ir heli b")
+        assertEquals(listOf("> ir heli b", "heli: channel b"), texts(r))
+        assertEquals(SymaChannel.B, r.heli)
+        fake.blaster = null
+        assertEquals(listOf("> ir heli", "ir: no IR blaster"), texts(run("ir heli")))
+        assertNull(run("ir heli").heli)
+    }
+
+    @Test
     fun mainHelpMentionsIr() {
         assertTrue(CommandRunner.HELP.any { it.startsWith("ir ") })
         assertEquals(listOf("> ir help") + IrRemotes.HELP, texts(run("ir help")))

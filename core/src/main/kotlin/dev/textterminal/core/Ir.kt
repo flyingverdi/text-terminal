@@ -272,7 +272,7 @@ data class IrRemotes(val saved: List<IrRemote> = emptyList()) {
         val NAME = Regex("[a-z0-9+\\-_.]{1,10}")
 
         /** Words `ir` uses itself, so no remote can be called them. */
-        val RESERVED = setOf("add", "rm", "help", "list", "show", "status")
+        val RESERVED = setOf("add", "rm", "help", "list", "show", "status", "heli", "syma")
 
         /** Reads [serialize]'s text, skipping any line it can't read so one bad code can't lose the rest. */
         fun parse(text: String): IrRemotes {
@@ -343,6 +343,7 @@ data class IrRemotes(val saved: List<IrRemote> = emptyList()) {
             "ir show <r>  codes",
             "ir add <r> <btn> code",
             "ir rm <r> [btn]",
+            "ir heli [a|b] syma",
             "e.g. ir add tv power",
             "     nec 04 08",
             "types: nec samsung32",
@@ -362,6 +363,9 @@ sealed interface IrAction {
     data class Show(val remote: String) : IrAction
     data class Add(val remote: String, val button: String, val code: IrCode) : IrAction
     data class Remove(val remote: String, val button: String?) : IrAction
+
+    /** `ir heli [a|b]`: fly a Syma S107G. */
+    data class Heli(val channel: SymaChannel) : IrAction
 }
 
 object IrParser {
@@ -372,6 +376,11 @@ object IrParser {
         if (w.isEmpty()) return ir(IrAction.Status)
         return when (w[0]) {
             "help" -> ir(IrAction.Help)
+            "heli", "syma" -> when (w.getOrNull(1)) {
+                null, "a" -> if (w.size <= 2) ir(IrAction.Heli(SymaChannel.A)) else usage("ir heli [a|b]")
+                "b" -> if (w.size == 2) ir(IrAction.Heli(SymaChannel.B)) else usage("ir heli [a|b]")
+                else -> usage("ir heli [a|b]")
+            }
             "list", "status" -> if (w.size == 1) ir(IrAction.Status) else usage("ir ${w[0]}")
             "show" -> if (w.size == 2) ir(IrAction.Show(w[1])) else usage("ir show <remote>")
             "rm" -> when {
