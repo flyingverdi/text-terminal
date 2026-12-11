@@ -1,6 +1,7 @@
 package dev.textterminal.launcher
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -12,6 +13,9 @@ import dev.textterminal.core.AlarmSpec
 import dev.textterminal.core.AlarmTarget
 import dev.textterminal.core.AppEntry
 import dev.textterminal.core.CommandRunner
+import dev.textterminal.core.IrInfo
+import dev.textterminal.core.IrRemotes
+import dev.textterminal.core.IrSignal
 import dev.textterminal.core.Outcome
 import dev.textterminal.core.PrecipType
 import dev.textterminal.core.Units
@@ -19,6 +23,7 @@ import dev.textterminal.core.Weather
 import dev.textterminal.core.WeatherFormat
 import dev.textterminal.core.RingerMode
 import dev.textterminal.launcher.ui.HackTags
+import dev.textterminal.launcher.ui.IrTags
 import dev.textterminal.launcher.ui.LauncherRoute
 import dev.textterminal.launcher.ui.Tags
 import dev.textterminal.launcher.ui.TerminalTheme
@@ -53,6 +58,10 @@ private class FakeAppSource(private val apps: List<AppEntry>) : AppSource {
     override fun showAlarms(): Boolean { calls += "show alarms"; return true }
     override fun dismissAlarm(target: AlarmTarget): Boolean { calls += "alarm off"; return true }
     override fun snoozeAlarm(): Boolean { calls += "snooze"; return true }
+    override fun irInfo() = IrInfo(listOf(30_000..60_000))
+    override fun transmitIr(signal: IrSignal): Boolean { calls += "ir ${signal.frequencyHz}"; return true }
+    var savedIr: IrRemotes? = null
+    override fun saveIrRemotes(remotes: IrRemotes) { savedIr = remotes }
 }
 
 private class FakeWeatherSource(var allowed: Boolean, var result: Weather?) : WeatherSource {
@@ -217,6 +226,32 @@ class LauncherScreenTest {
         rule.onNodeWithText("ACCESS GRANTED").assertIsDisplayed()
         rule.onNodeWithTag(HackTags.SCREEN).performClick()
         rule.onNodeWithTag(HackTags.SCREEN).assertDoesNotExist()
+    }
+
+    @Test
+    fun irRemoteOpensFullScreenAndSendsOnTap() {
+        show()
+        type("ir lg")
+        enter()
+        rule.onNodeWithTag(IrTags.SCREEN).assertIsDisplayed()
+        rule.onNodeWithText("ir: lg").assertIsDisplayed()
+        rule.onNodeWithTag(IrTags.button("vol+")).performClick()
+        rule.onNodeWithTag(IrTags.STATUS).assertTextEquals("ir: lg vol+")
+        assertEquals(listOf("ir 38000"), source.calls)
+        rule.onNodeWithTag(IrTags.EXIT).performClick()
+        rule.onNodeWithTag(IrTags.SCREEN).assertDoesNotExist()
+    }
+
+    @Test
+    fun irAddSavesTheRemote() {
+        show()
+        type("ir add tv power samsung32 07 02")
+        enter()
+        rule.onNodeWithText("ir: saved tv power").assertIsDisplayed()
+        assertEquals(listOf("tv"), source.savedIr?.saved?.map { it.name })
+        type("ir tv power")
+        enter()
+        assertEquals(listOf("ir 38000"), source.calls)
     }
 
     @Test

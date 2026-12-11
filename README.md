@@ -62,6 +62,7 @@ Type at the `>` prompt. Anything that isn't a command filters the list, and Ente
 | `wallpaper [plain]` | Sets the lock screen to the launcher's divider and prompt and the home wallpaper to its background (see below); `plain` sets the plain background on both |
 | `hack [target]` | Just for fun: a green-on-black "movie hacking" screen that types out fake scans, password cracking and decryption, then ACCESS GRANTED. Nothing real happens. Tap to skip to the end, tap again (or Back) to close. |
 | `signal [cell\|gps\|wifi\|bt]` | Opens the signal screen: cell towers (serving cell first, with band, PCI, channel, RSRP, RSRQ and SNR), GNSS satellites (constellation, band, elevation, azimuth, C/N0, `*` = used in the fix), Wi-Fi networks (RSSI, channel, band) and nearby Bluetooth LE devices. Asks for precise location and nearby-devices access the first time. The radios are only scanned while the screen is open. Tap the tabs to show one radio. `sig` works too. |
+| `ir [remote] [button]` | IR remote (also `remote`). `ir` shows whether the phone's IR blaster is ready and lists remotes; `ir lg` opens a full-screen remote (tap a button to send, hold to repeat); `ir lg power` sends one button. See below. |
 | `settings` | Android settings |
 | `clear` | Clear the output |
 | `help` | List the commands |
@@ -86,6 +87,27 @@ clock styles, pick the thinnest one.
 
 `./gradlew :core:test` writes previews of every wallpaper at the Jelly Star's 480×854 to
 `core/build/wallpaper-preview/`.
+
+## IR remote
+
+Uses Android's `ConsumerIrManager`, which drives the Jelly Star's IR blaster. Android can only send IR,
+not receive it, so codes can't be learned from an old remote; they are typed in the format of
+Flipper Zero's `.ir` files and IRDB (protocol, then address and command in hex):
+
+```
+ir add tv power nec 04 08        # NEC / NECext (LG, many others)
+ir add tv vol+ samsung32 07 07   # Samsung
+ir add tv mute sirc 01 14        # Sony (also sirc15, sirc20)
+ir add tv input rc5 00 38        # Philips RC5 / RC5X
+ir add amp on pronto 0000 006d … # any code as Pronto hex
+ir add amp off raw 38000 9000 4500 560 …   # any code as on/off microseconds
+ir show tv       # list a remote's codes
+ir rm tv [button]
+```
+
+Samsung, LG and Sony TV remotes (power, vol+/-, mute, ch+/-) are built in, from Flipper's universal TV
+remote. Adding a button to one saves your own copy; `ir rm` on that copy brings the built-in back.
+Remotes are saved on the phone. Nothing runs until a button is pressed.
 
 ## Power use
 
@@ -115,4 +137,4 @@ then press Home and choose **text-terminal** as the default home app.
 ## Planned
 
 - Weather line (slow refresh to save battery)
-- Side apps: FM radio tuner, IR remote, radio/signal info
+- Side apps: FM radio tuner, radio/signal info
