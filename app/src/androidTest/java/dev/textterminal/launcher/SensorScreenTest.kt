@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.textterminal.core.SensorFormat
 import dev.textterminal.core.SensorKind
 import dev.textterminal.core.SensorSection
 import dev.textterminal.core.SensorSnapshot
@@ -39,19 +40,19 @@ class SensorScreenTest {
     fun opensOnTheLevelThenSwitchesTabs() {
         rule.setContent { TerminalTheme { SensorScreen(snapshot, initialSection = SensorSection.LEVEL) } }
         rule.onNodeWithTag(SensorTags.SCREEN).assertIsDisplayed()
-        rule.onNodeWithText("-- level flat ---------------").assertIsDisplayed()
-        rule.onNodeWithText("-- baro hPa -----------------").assertDoesNotExist()
+        rule.onNodeWithText(SensorFormat.header("level", "flat").text).assertIsDisplayed()
+        rule.onNodeWithText(SensorFormat.header("baro", "hPa").text).assertDoesNotExist()
 
         rule.onNodeWithTag(SensorTags.tab(SensorSection.ENV)).performClick()
         rule.onNodeWithText("  not on this phone").assertIsDisplayed()
         rule.onNodeWithText("  indoor").assertIsDisplayed()
         rule.onNodeWithText("  NEAR  0.0 cm").assertIsDisplayed()
-        rule.onNodeWithText("-- level flat ---------------").assertDoesNotExist()
+        rule.onNodeWithText(SensorFormat.header("level", "flat").text).assertDoesNotExist()
     }
 
     @Test
     fun compassPointsNorth() {
         rule.setContent { TerminalTheme { SensorScreen(snapshot, initialSection = SensorSection.MAG) } }
-        rule.onNodeWithText("-- compass 0° N -------------").assertIsDisplayed()
+        rule.onNodeWithText(SensorFormat.header("compass", "0° N").text).assertIsDisplayed()
     }
 }
