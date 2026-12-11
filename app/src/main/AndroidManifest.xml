@@ -23,6 +23,10 @@
     <!-- wallpaper: sets the Gotham lock and home screen wallpapers. Granted at install. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
+    <!-- ir: sends codes from the IR blaster. Granted at install. -->
+    <uses-permission android:name="android.permission.TRANSMIT_IR" />
+    <uses-feature android:name="android.hardware.consumerir" android:required="false" />
+
     <!-- Needed on Android 11+ to see every app that has a launcher icon. -->
     <queries>
         <!-- Unihertz's LED settings app, opened by `leds settings`. -->

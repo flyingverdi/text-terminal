@@ -8,6 +8,7 @@ import dev.textterminal.core.AppSorter
 import dev.textterminal.core.CommandParser
 import dev.textterminal.core.CommandRunner
 import dev.textterminal.core.HackLine
+import dev.textterminal.core.IrRemote
 import dev.textterminal.core.OutputLine
 import dev.textterminal.core.LauncherActions
 import dev.textterminal.core.Stopwatch
@@ -53,9 +54,13 @@ class LauncherViewModel(
         override fun weatherProblem() = _weather.value.problem
         override fun refreshWeather() = this@LauncherViewModel.refreshWeather(force = true)
     }
-    private val runner = CommandRunner(actions, clock = clock).apply { stopwatch = source.loadStopwatch() }
+    private val runner = CommandRunner(actions, clock = clock).apply {
+        stopwatch = source.loadStopwatch()
+        irRemotes = source.loadIrRemotes()
+    }
 
     private val _stopwatch = MutableStateFlow(runner.stopwatch)
+    private var savedIr = runner.irRemotes
 
     /** Shown under the clock while it is running or has time on it. */
     val stopwatch: StateFlow<Stopwatch> = _stopwatch.asStateFlow()
@@ -82,6 +87,23 @@ class LauncherViewModel(
     /** Closes the hack screen. */
     fun endHack() {
         _hack.value = null
+    }
+
+    /** The IR remote shown full screen, and the last line its buttons printed. */
+    data class RemoteUi(val remote: IrRemote, val status: OutputLine? = null)
+
+    private val _remote = MutableStateFlow<RemoteUi?>(null)
+    val remote: StateFlow<RemoteUi?> = _remote.asStateFlow()
+
+    /** A button on the remote screen. */
+    fun pressIr(button: String) {
+        val ui = _remote.value ?: return
+        val b = ui.remote.button(button) ?: return
+        _remote.value = ui.copy(status = runner.pressIr(ui.remote, b))
+    }
+
+    fun closeRemote() {
+        _remote.value = null
     }
 
     val visibleApps: StateFlow<List<AppEntry>> =
@@ -144,6 +166,7 @@ class LauncherViewModel(
     /** Home pressed while already home: start fresh. */
     fun reset() {
         _hack.value = null
+        _remote.value = null
         query.value = ""
         clearOutput()
     }
@@ -161,6 +184,11 @@ class LauncherViewModel(
             source.saveStopwatch(runner.stopwatch)
         }
         result.hack?.let { _hack.value = it }
+        result.remote?.let { _remote.value = RemoteUi(it) }
+        if (runner.irRemotes != savedIr) {
+            savedIr = runner.irRemotes
+            source.saveIrRemotes(savedIr)
+        }
         // Only the latest command's lines are kept (an empty Enter keeps what is there).
         if (result.lines.isEmpty() && !result.clear) return
         errorJob?.cancel()
@@ -188,6 +216,6 @@ class LauncherViewModel(
         const val ERROR_LINGER_MS = 4_000L
 
         /** Enough for the help text plus its echo line. */
-        const val MAX_OUTPUT_LINES = 20
+        const val MAX_OUTPUT_LINES = 24
     }
 }

@@ -18,6 +18,11 @@ import android.provider.Settings
 import dev.textterminal.core.AlarmSpec
 import dev.textterminal.core.AlarmTarget
 import dev.textterminal.core.AppEntry
+import dev.textterminal.core.IrInfo
+import dev.textterminal.core.IrRemotes
+import dev.textterminal.core.IrSignal
+import android.hardware.ConsumerIrManager
+import java.util.concurrent.Executors
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDateTime
@@ -38,6 +43,10 @@ interface AppSource : LauncherActions {
     /** The saved stopwatch, so it survives the launcher being restarted. */
     fun loadStopwatch(): Stopwatch = Stopwatch()
     fun saveStopwatch(stopwatch: Stopwatch) {}
+
+    /** The user's IR remotes, saved between restarts. */
+    fun loadIrRemotes(): IrRemotes = IrRemotes()
+    fun saveIrRemotes(remotes: IrRemotes) {}
 }
 
 /**
@@ -308,6 +317,46 @@ class LauncherAppsSource(private val context: Context) : AppSource {
 
     private fun start(intent: Intent) {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    // --- IR remote -------------------------------------------------------------
+    // ConsumerIrManager is Android's API for IR blasters like the Jelly Star's.
+    // It only sends; nothing runs until a button is pressed.
+
+    private val ir: ConsumerIrManager? by lazy { context.getSystemService(ConsumerIrManager::class.java) }
+
+    /** One thread, so presses go out in order; transmit() blocks while the code plays. */
+    private val irSender by lazy { Executors.newSingleThreadExecutor() }
+
+    override fun irInfo(): IrInfo? {
+        val ir = ir ?: return null
+        return try {
+            if (!ir.hasIrEmitter()) return null
+            IrInfo(ir.carrierFrequencies.orEmpty().map { it.minFrequency..it.maxFrequency })
+        } catch (e: RuntimeException) {
+            null
+        }
+    }
+
+    override fun transmitIr(signal: IrSignal): Boolean {
+        val ir = ir ?: return false
+        val pattern = signal.pattern.toIntArray()
+        irSender.execute {
+            try {
+                ir.transmit(signal.frequencyHz, pattern)
+            } catch (e: RuntimeException) {
+                android.util.Log.w("text-terminal", "IR transmit failed", e)
+            }
+        }
+        return true
+    }
+
+    private val irPrefs = context.getSharedPreferences("ir", Context.MODE_PRIVATE)
+
+    override fun loadIrRemotes(): IrRemotes = IrRemotes.parse(irPrefs.getString("remotes", "").orEmpty())
+
+    override fun saveIrRemotes(remotes: IrRemotes) {
+        irPrefs.edit().putString("remotes", remotes.serialize()).apply()
     }
 
     private val wallpaper by lazy { WallpaperPainter(context) }
