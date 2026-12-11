@@ -107,6 +107,21 @@
         </activity>
 
         <!--
+            BLE Scanner (`blescan`): nearby Bluetooth LE devices and a tracker
+            detector. Uses the BLUETOOTH_SCAN and location permissions above.
+        -->
+        <activity
+            android:name=".BleActivity"
+            android:exported="true"
+            android:label="@string/ble_scanner"
+            android:taskAffinity="dev.textterminal.launcher.blescanner">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
             IR Remote: an app-list entry for the `ir` command. The remote lives
             on the home screen, so this opens the launcher with `ir` run.
         -->

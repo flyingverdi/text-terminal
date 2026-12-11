@@ -86,6 +86,9 @@ interface LauncherActions {
      */
     fun openSignal(section: SignalSection?): Boolean = false
 
+    /** Opens BLE Scanner, on its tracker list when [trackersOnly]. False if it could not open. */
+    fun openBle(trackersOnly: Boolean): Boolean = false
+
     /** The phone's IR blaster, or null if it has none. */
     fun irInfo(): IrInfo? = null
 
@@ -173,6 +176,9 @@ sealed interface Command {
      */
     data class Signal(val section: SignalSection?) : Command
 
+    /** `blescan` opens BLE Scanner; `blescan trackers` opens it on the tracker detector. */
+    data class Ble(val trackersOnly: Boolean) : Command
+
     /** `ir ...`: the IR remote. */
     data class Ir(val action: IrAction) : Command
 
@@ -220,6 +226,13 @@ object CommandParser {
         if (word == "sigview") {
             if (rest.isEmpty()) return Command.Signal(null)
             return SignalSection.named(rest)?.let { Command.Signal(it) } ?: Command.Usage(SIGNAL_USAGE)
+        }
+        if (word == "blescan") {
+            return when (rest.lowercase()) {
+                "" -> Command.Ble(trackersOnly = false)
+                "trackers", "tracker", "trk", "tags" -> Command.Ble(trackersOnly = true)
+                else -> Command.Usage("usage: blescan [trackers]")
+            }
         }
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
         if (word == "icon" || word == "icons") return IconParser.parse(rest)
@@ -467,6 +480,11 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("sigview: not available")))
             }
+            is Command.Ble -> if (actions.openBle(c.trackersOnly)) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("blescan: not available")))
+            }
             is Command.Ir -> runIr(c.action, echo)
             is Command.Icon -> Result(listOf(echo) + runIcon(c.action))
             is Command.Usage -> Result(listOf(echo, error(c.message)))
@@ -680,6 +698,7 @@ class CommandRunner(
             "wallpaper  [plain]",
             "hack       [target]",
             "sigview    radio info",
+            "blescan    [trackers]",
             "ir         remote",
             "icon       status bar",
             "settings   android",

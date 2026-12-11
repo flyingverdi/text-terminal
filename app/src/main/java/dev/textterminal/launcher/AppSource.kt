@@ -115,6 +115,9 @@ class LauncherAppsSource(private val context: Context) : AppSource {
     override fun openSignal(section: SignalSection?): Boolean =
         tryStart(SignalActivity.intent(context, section))
 
+    override fun openBle(trackersOnly: Boolean): Boolean =
+        tryStart(BleActivity.intent(context, trackersOnly))
+
     // --- Phone controls -------------------------------------------------
 
     private val camera = context.getSystemService(CameraManager::class.java)
