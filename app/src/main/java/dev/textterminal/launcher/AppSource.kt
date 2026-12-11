@@ -18,7 +18,6 @@ import android.provider.Settings
 import dev.textterminal.core.AlarmSpec
 import dev.textterminal.core.AlarmTarget
 import dev.textterminal.core.AppEntry
-import dev.textterminal.core.AppSorter
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDateTime
@@ -313,8 +312,7 @@ class LauncherAppsSource(private val context: Context) : AppSource {
 
     private val wallpaper by lazy { WallpaperPainter(context) }
 
-    override fun setWallpaper(style: WallpaperStyle): Boolean =
-        wallpaper.set(style) { AppSorter.sort(load()).map { it.label } }
+    override fun setWallpaper(style: WallpaperStyle): Boolean = wallpaper.set(style)
 
     private companion object {
         const val LED_SETTINGS_PACKAGE = "com.agui.ledsettings"

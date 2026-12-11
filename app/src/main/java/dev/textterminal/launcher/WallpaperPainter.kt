@@ -21,18 +21,14 @@ class WallpaperPainter(context: Context) {
     private val manager = WallpaperManager.getInstance(context)
     private val metrics = context.resources.displayMetrics
 
-    /**
-     * [apps] gives the app labels in the launcher's order; it is read on the
-     * background thread. False if this phone does not let apps set wallpapers.
-     */
-    fun set(style: WallpaperStyle, apps: () -> List<String>): Boolean {
+    /** False if this phone does not let apps set wallpapers. Drawing and setting run off the main thread. */
+    fun set(style: WallpaperStyle): Boolean {
         if (!manager.isWallpaperSupported || !manager.isSetWallpaperAllowed) return false
         thread(name = "wallpaper") {
             try {
-                val labels = if (style == WallpaperStyle.PLAIN) emptyList() else apps()
                 for (screen in WallpaperScreen.entries) {
                     val flag = if (screen == WallpaperScreen.LOCK) WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_SYSTEM
-                    val bitmap = draw(style, screen, labels)
+                    val bitmap = draw(style, screen)
                     manager.setBitmap(bitmap, null, true, flag)
                     bitmap.recycle()
                 }
@@ -44,7 +40,7 @@ class WallpaperPainter(context: Context) {
     }
 
     /** Uses the launcher's own text: 15sp monospace, like TerminalText. */
-    private fun draw(style: WallpaperStyle, screen: WallpaperScreen, apps: List<String>): Bitmap {
+    private fun draw(style: WallpaperStyle, screen: WallpaperScreen): Bitmap {
         val w = metrics.widthPixels
         val h = metrics.heightPixels
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -54,7 +50,7 @@ class WallpaperPainter(context: Context) {
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 15f, metrics)
         }
         val m = WallpaperArt.Metrics(w, h, paint.fontSpacing, paint.measureText("M"), metrics.density)
-        val pic = WallpaperArt.picture(style, screen, apps, m)
+        val pic = WallpaperArt.picture(style, screen, m)
 
         canvas.drawColor(opaque(pic.background))
         val ascent = -paint.fontMetrics.ascent

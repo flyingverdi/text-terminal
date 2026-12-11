@@ -131,7 +131,7 @@ sealed interface Command {
     /** `weather` prints details; `weather refresh` fetches now. */
     data class WeatherCmd(val refresh: Boolean) : Command
 
-    /** `wallpaper` snapshots the home screen onto the lock screen; `wallpaper plain` sets the plain background. */
+    /** `wallpaper` puts the divider and prompt on the lock screen; `wallpaper plain` sets the plain background. */
     data class Wallpaper(val style: WallpaperStyle) : Command
 
     /** `add` opens the app store; `add <name>` searches it for new apps. */

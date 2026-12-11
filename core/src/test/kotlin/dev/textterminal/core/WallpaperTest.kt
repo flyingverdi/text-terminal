@@ -65,57 +65,30 @@ class WallpaperCommandTest {
 class WallpaperArtTest {
     /** The Jelly Star: 480x854 at density 2, 15sp text. */
     private val jellyStar = WallpaperArt.Metrics(width = 480, height = 854, lineHeight = 35f, charWidth = 18f, dp = 2f)
-    private val apps = listOf(
-        "Bandcamp", "Calculator", "Camera", "Clock", "Contacts", "Files", "Gmail", "Maps",
-        "Messages", "Phone", "Settings", "A very long app name that will not fit",
-    ).sorted()
-
-    private fun lock(labels: List<String> = apps, m: WallpaperArt.Metrics = jellyStar) =
-        WallpaperArt.picture(WallpaperStyle.TERMINAL, WallpaperScreen.LOCK, labels, m)
-
-    private fun texts(pic: WallpaperArt.Picture) = pic.marks.filterIsInstance<WallpaperArt.Mark.Text>()
 
     @Test
-    fun lockShowsTheCountAndFirstAppsWithTheLaunchersMarkers() {
-        val t = texts(lock())
-        assertEquals("# 12 apps", t.first().text)
-        assertEquals(GothamPalette.COMMENT, t.first().rgb)
-        val markers = t.filter { it.text == "> " }.dropLast(1)
-        assertTrue(markers.size >= 3)
-        // A, B, C... groups step through red, orange, yellow like the launcher.
-        assertEquals(listOf(GothamPalette.RED, GothamPalette.ORANGE, GothamPalette.YELLOW), markers.take(3).map { it.rgb })
-        assertEquals(GothamPalette.YELLOW, t.last().rgb) // the prompt
-    }
-
-    @Test
-    fun lockStaysBetweenTheClockAndTheShortcuts() {
+    fun lockIsTheDividerAndPromptAboveTheShortcuts() {
         for (h in listOf(640, 854, 2400)) {
             val m = jellyStar.copy(height = h)
-            val marks = lock(m = m).marks
-            val tops = marks.map { if (it is WallpaperArt.Mark.Text) it.y else (it as WallpaperArt.Mark.Rect).y }
-            assertTrue(tops.min() >= h * WallpaperArt.TOP - 0.5f, "overlaps the clock at $h")
-            assertTrue(tops.max() + m.lineHeight <= h * WallpaperArt.BOTTOM + 0.5f, "overlaps the shortcuts at $h")
+            val marks = WallpaperArt.picture(WallpaperStyle.TERMINAL, WallpaperScreen.LOCK, m).marks
+            val divider = marks[0] as WallpaperArt.Mark.Rect
+            val prompt = marks[1] as WallpaperArt.Mark.Text
+            val cursor = marks[2] as WallpaperArt.Mark.Rect
+            assertEquals(GothamPalette.BLUE, divider.rgb)
+            assertEquals("> ", prompt.text)
+            assertEquals(GothamPalette.YELLOW, prompt.rgb)
+            assertEquals(GothamPalette.YELLOW, cursor.rgb)
+            assertTrue(divider.y < prompt.y)
+            assertTrue(cursor.y + cursor.h <= h * WallpaperArt.BOTTOM + 0.5f, "overlaps the shortcuts at $h")
+            assertEquals(m.width - 2 * 12 * m.dp, divider.w)
         }
-    }
-
-    @Test
-    fun longNamesAreCutToFit() {
-        val long = texts(lock()).first { it.text.startsWith("A very") }
-        assertTrue(long.x + long.text.length * jellyStar.charWidth <= jellyStar.width - 12 * jellyStar.dp)
-        assertTrue(long.text.endsWith("…"))
-    }
-
-    @Test
-    fun fewAppsStillDrawsThePrompt() {
-        val t = texts(lock(listOf("Phone")))
-        assertEquals(listOf("# 1 apps", "> ", "Phone", "> "), t.map { it.text })
     }
 
     @Test
     fun homeAndPlainAreTheLauncherBackground() {
         for (pic in listOf(
-            WallpaperArt.picture(WallpaperStyle.TERMINAL, WallpaperScreen.HOME, apps, jellyStar),
-            WallpaperArt.picture(WallpaperStyle.PLAIN, WallpaperScreen.LOCK, apps, jellyStar),
+            WallpaperArt.picture(WallpaperStyle.TERMINAL, WallpaperScreen.HOME, jellyStar),
+            WallpaperArt.picture(WallpaperStyle.PLAIN, WallpaperScreen.LOCK, jellyStar),
         )) {
             assertTrue(pic.marks.isEmpty())
             assertEquals(GothamPalette.BACKGROUND, pic.background)
@@ -142,7 +115,7 @@ class WallpaperArtTest {
         g.font = Font(Font.MONOSPACED, Font.PLAIN, 30) // 15sp at density 2
         val fm = g.fontMetrics
         val m = WallpaperArt.Metrics(w, h, fm.height.toFloat(), fm.charWidth('M').toFloat(), 2f)
-        val pic = WallpaperArt.picture(style, screen, apps, m)
+        val pic = WallpaperArt.picture(style, screen, m)
         g.color = Color(pic.background)
         g.fillRect(0, 0, w, h)
         for (mark in pic.marks) when (mark) {
