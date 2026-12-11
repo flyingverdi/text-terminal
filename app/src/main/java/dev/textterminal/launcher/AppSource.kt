@@ -28,6 +28,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import dev.textterminal.core.LauncherActions
+import dev.textterminal.core.NetTab
 import dev.textterminal.core.Outcome
 import dev.textterminal.core.RingerMode
 import dev.textterminal.core.SignalSection
@@ -118,6 +119,9 @@ class LauncherAppsSource(private val context: Context) : AppSource {
 
     override fun openSysMon(section: SysSection?): Boolean =
         tryStart(SysMonActivity.intent(context, section))
+
+    override fun openNetTools(tab: NetTab?, host: String?): Boolean =
+        tryStart(NetActivity.intent(context, tab, host))
 
     // --- Phone controls -------------------------------------------------
 
