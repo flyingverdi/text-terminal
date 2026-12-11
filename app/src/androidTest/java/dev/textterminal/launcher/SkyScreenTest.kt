@@ -2,6 +2,7 @@ package dev.textterminal.launcher
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -59,7 +60,8 @@ class SkyScreenTest {
         rule.setContent {
             TerminalTheme { SkyScreen(none, SkyCalc.report(none, now.toInstant(), now.zone), now, onProblemTap = { taps++ }) }
         }
-        rule.onNodeWithText(" allow location (tap)").performClick()
+        // Shown at the top and again in the sun section; either one asks.
+        rule.onAllNodesWithText(" allow location (tap)")[0].performClick()
         rule.runOnIdle { assert(taps == 1) }
     }
 }
