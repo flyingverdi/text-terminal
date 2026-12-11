@@ -2,10 +2,10 @@ package dev.textterminal.core
 
 /** Which wallpaper the `wallpaper` command sets. */
 enum class WallpaperStyle {
-    /** Lock screen: a dim boot log under the clock. Home: background with scanlines. */
+    /** Lock screen: a snapshot of the home screen's app list and prompt. Home: the launcher background. */
     TERMINAL,
 
-    /** Both screens: the plain Gotham background. */
+    /** Both screens: the launcher background only. */
     PLAIN,
 }
 
@@ -13,64 +13,82 @@ enum class WallpaperStyle {
 enum class WallpaperScreen { LOCK, HOME }
 
 /**
- * Lays out the wallpapers on a grid of monospace character cells, so the app
- * (Android Canvas) and the preview test (java.awt) draw the same picture.
+ * Lays the wallpapers out in pixels, so the app (Android Canvas) and the
+ * preview test (java.awt) draw the same picture. The lock screen copies the
+ * launcher as it is now: the app count, the first apps with their coloured
+ * `>` markers, the divider and the yellow prompt with its block cursor.
  */
 object WallpaperArt {
-    /** Characters across the screen; the text is small so it stays in the background. */
-    const val COLUMNS = 40
-
-    /** Text in one colour, starting at a cell. [rgb] is 0xRRGGBB. */
-    data class Run(val row: Int, val col: Int, val text: String, val rgb: Int)
-
-    data class Picture(
-        val background: Int,
-        /** Every this many pixels, one pixel row of [scanline] colour; 0 for none. */
-        val scanlineEvery: Int,
-        val scanline: Int,
-        val runs: List<Run>,
+    /**
+     * Sizes in pixels, taken from the launcher's own text and spacing so the
+     * wallpaper lines up with the home screen.
+     */
+    data class Metrics(
+        val width: Int,
+        val height: Int,
+        /** Height of one line of the launcher's 15sp monospace text. */
+        val lineHeight: Float,
+        /** Width of one character. */
+        val charWidth: Float,
+        /** One density-independent pixel. */
+        val dp: Float,
     )
 
-    /** The block cursor, drawn as a filled cell rather than a glyph so every font shows it. */
-    const val CURSOR = "█"
+    sealed interface Mark {
+        /** Text whose top-left corner is at [x], [y]. [rgb] is 0xRRGGBB. */
+        data class Text(val x: Float, val y: Float, val text: String, val rgb: Int) : Mark
+        data class Rect(val x: Float, val y: Float, val w: Float, val h: Float, val rgb: Int) : Mark
+    }
 
-    private const val LEFT = 2
+    data class Picture(val background: Int, val marks: List<Mark>)
+
+    /** The `>` marker colours, in the same order as the launcher's app list. */
+    val ROW_ACCENTS = GothamPalette.run { listOf(RED, ORANGE, YELLOW, GREEN, CYAN, PURPLE) }
 
     /**
-     * [rows] is how many text rows fit the screen. The lock screen's own clock
-     * sits in the top third and its shortcuts at the bottom, so the text goes
-     * in between, a little below the middle.
+     * The lock screen's clock fills the top third and its shortcuts the
+     * bottom corners, so the snapshot goes in between.
      */
-    fun picture(style: WallpaperStyle, screen: WallpaperScreen, rows: Int): Picture {
-        val p = GothamPalette
-        if (style == WallpaperStyle.PLAIN) return Picture(p.BACKGROUND, 0, p.BACKGROUND, emptyList())
-        val runs = if (screen == WallpaperScreen.LOCK) bootLog(rows) else emptyList()
-        return Picture(p.BACKGROUND, scanlineEvery = 4, scanline = p.BACKGROUND_ALT, runs = runs)
-    }
+    const val TOP = 0.36f
+    const val BOTTOM = 0.82f
 
-    private fun bootLog(rows: Int): List<Run> {
+    /** [apps] are the app labels in the launcher's order. */
+    fun picture(style: WallpaperStyle, screen: WallpaperScreen, apps: List<String>, m: Metrics): Picture {
         val p = GothamPalette
-        val lines: List<List<Pair<String, Int>>> = listOf(
-            listOf("text-terminal" to p.CYAN, "  tty1" to p.COMMENT),
-            listOf("gotham // jelly star" to p.COMMENT),
-            emptyList(),
-            ok("palette loaded"),
-            ok("apps indexed"),
-            ok("session locked"),
-            emptyList(),
-            listOf("$ " to p.PURPLE, "unlock --swipe-up" to p.FOREGROUND_DIM),
-            listOf(CURSOR to p.FOREGROUND_DIM),
-        )
-        // Start about 58% of the way down, but never run into the bottom 15%.
-        val top = minOf(rows * 58 / 100, rows * 85 / 100 - lines.size).coerceAtLeast(0)
-        return lines.flatMapIndexed { i, parts ->
-            var col = LEFT
-            parts.map { (text, rgb) -> Run(top + i, col, text, rgb).also { col += text.length } }
+        if (style == WallpaperStyle.PLAIN || screen == WallpaperScreen.HOME) return Picture(p.BACKGROUND, emptyList())
+
+        // The launcher's spacing: 12dp side padding, 6dp above and below each
+        // app row, 6dp under the count, a 1dp divider and 6dp above the prompt.
+        val left = 12 * m.dp
+        val rowPitch = m.lineHeight + 12 * m.dp
+        val promptBlock = 1 * m.dp + 6 * m.dp + m.lineHeight
+        val top = m.height * TOP
+        val bottom = m.height * BOTTOM
+        val roomForRows = bottom - top - m.lineHeight - 6 * m.dp - promptBlock
+        val shown = (roomForRows / rowPitch).toInt().coerceIn(0, apps.size)
+        val maxChars = ((m.width - 2 * left) / m.charWidth).toInt() - 2
+
+        val marks = mutableListOf<Mark>()
+        var y = top
+        marks += Mark.Text(left, y, "# ${apps.size} apps", p.COMMENT)
+        y += m.lineHeight + 6 * m.dp
+
+        val slots = LetterAccent.groupSlots(apps, ROW_ACCENTS.size)
+        for (i in 0 until shown) {
+            val ty = y + 6 * m.dp
+            marks += Mark.Text(left, ty, "> ", ROW_ACCENTS[slots[i]])
+            marks += Mark.Text(left + 2 * m.charWidth, ty, clip(apps[i], maxChars), p.FOREGROUND)
+            y += rowPitch
         }
+        // The list continues below; the launcher shows it cut off by the divider too.
+        y = maxOf(y, bottom - promptBlock)
+
+        marks += Mark.Rect(left, y, m.width - 2 * left, 1 * m.dp, p.BLUE)
+        y += 1 * m.dp + 6 * m.dp
+        marks += Mark.Text(left, y, "> ", p.YELLOW)
+        marks += Mark.Rect(left + 2 * m.charWidth, y, m.charWidth, m.lineHeight, p.YELLOW)
+        return Picture(p.BACKGROUND, marks)
     }
 
-    private fun ok(text: String): List<Pair<String, Int>> {
-        val p = GothamPalette
-        return listOf("[ " to p.COMMENT, "ok" to p.GREEN, " ] " to p.COMMENT, text to p.FOREGROUND_DIM)
-    }
+    private fun clip(label: String, max: Int) = if (label.length <= max) label else label.take(maxOf(0, max - 1)) + "…"
 }

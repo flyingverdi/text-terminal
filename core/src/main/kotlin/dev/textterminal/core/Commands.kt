@@ -125,7 +125,7 @@ sealed interface Command {
     /** `weather` prints details; `weather refresh` fetches now. */
     data class WeatherCmd(val refresh: Boolean) : Command
 
-    /** `wallpaper` sets the Gotham lock and home wallpapers; `wallpaper plain` a plain one. */
+    /** `wallpaper` snapshots the home screen onto the lock screen; `wallpaper plain` sets the plain background. */
     data class Wallpaper(val style: WallpaperStyle) : Command
 
     /** A known command used wrongly, such as `volume loud`. */

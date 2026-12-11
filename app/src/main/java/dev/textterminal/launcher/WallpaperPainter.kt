@@ -7,29 +7,32 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.Log
+import android.util.TypedValue
 import dev.textterminal.core.WallpaperArt
 import dev.textterminal.core.WallpaperScreen
 import dev.textterminal.core.WallpaperStyle
 import kotlin.concurrent.thread
 
 /**
- * Draws [WallpaperArt] at the screen's size and sets it as the lock and home
+ * Draws [WallpaperArt] at the screen's size, with the launcher's text size, and sets it as the lock and home
  * wallpapers. Needs SET_WALLPAPER, which Android grants at install.
  */
 class WallpaperPainter(context: Context) {
     private val manager = WallpaperManager.getInstance(context)
     private val metrics = context.resources.displayMetrics
 
-    /** False if this phone does not let apps set wallpapers. Drawing and setting run off the main thread. */
-    fun set(style: WallpaperStyle): Boolean {
+    /**
+     * [apps] gives the app labels in the launcher's order; it is read on the
+     * background thread. False if this phone does not let apps set wallpapers.
+     */
+    fun set(style: WallpaperStyle, apps: () -> List<String>): Boolean {
         if (!manager.isWallpaperSupported || !manager.isSetWallpaperAllowed) return false
         thread(name = "wallpaper") {
             try {
-                val w = metrics.widthPixels
-                val h = metrics.heightPixels
+                val labels = if (style == WallpaperStyle.PLAIN) emptyList() else apps()
                 for (screen in WallpaperScreen.entries) {
                     val flag = if (screen == WallpaperScreen.LOCK) WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_SYSTEM
-                    val bitmap = draw(style, screen, w, h)
+                    val bitmap = draw(style, screen, labels)
                     manager.setBitmap(bitmap, null, true, flag)
                     bitmap.recycle()
                 }
@@ -40,30 +43,29 @@ class WallpaperPainter(context: Context) {
         return true
     }
 
-    /** Same sizing as the preview test in core: font from the cell width, rows from the line height. */
-    private fun draw(style: WallpaperStyle, screen: WallpaperScreen, w: Int, h: Int): Bitmap {
+    /** Uses the launcher's own text: 15sp monospace, like TerminalText. */
+    private fun draw(style: WallpaperStyle, screen: WallpaperScreen, apps: List<String>): Bitmap {
+        val w = metrics.widthPixels
+        val h = metrics.heightPixels
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE; textSize = 12f }
-        val cellW = w.toFloat() / WallpaperArt.COLUMNS
-        paint.textSize = 12f * cellW / paint.measureText("M")
-        val lineH = paint.textSize * 1.25f
-        val pic = WallpaperArt.picture(style, screen, (h / lineH).toInt())
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.MONOSPACE
+            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 15f, metrics)
+        }
+        val m = WallpaperArt.Metrics(w, h, paint.fontSpacing, paint.measureText("M"), metrics.density)
+        val pic = WallpaperArt.picture(style, screen, apps, m)
 
         canvas.drawColor(opaque(pic.background))
-        if (pic.scanlineEvery > 0) {
-            paint.color = opaque(pic.scanline)
-            for (y in 0 until h step pic.scanlineEvery) canvas.drawRect(0f, y.toFloat(), w.toFloat(), y + 1f, paint)
-        }
         val ascent = -paint.fontMetrics.ascent
-        for (run in pic.runs) {
-            paint.color = opaque(run.rgb)
-            val x = run.col * cellW
-            val y = run.row * lineH
-            if (run.text == WallpaperArt.CURSOR) {
-                canvas.drawRect(x, y, x + cellW, y + lineH - 2, paint)
-            } else {
-                canvas.drawText(run.text, x, y + ascent, paint)
+        for (mark in pic.marks) when (mark) {
+            is WallpaperArt.Mark.Text -> {
+                paint.color = opaque(mark.rgb)
+                canvas.drawText(mark.text, mark.x, mark.y + ascent, paint)
+            }
+            is WallpaperArt.Mark.Rect -> {
+                paint.color = opaque(mark.rgb)
+                canvas.drawRect(mark.x, mark.y, mark.x + mark.w, mark.y + mark.h, paint)
             }
         }
         return bitmap
