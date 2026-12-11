@@ -69,6 +69,9 @@ private class FakeActions : LauncherActions {
 
     var hasStore = true
     override fun findInStore(query: String?): Boolean { if (hasStore) calls += "store $query"; return hasStore }
+
+    var headphones: Boolean? = true
+    override fun headphonesPlugged() = headphones
 }
 
 private fun app(label: String, removable: Boolean = true) = AppEntry(label, "pkg.$label", "Main", removable)
@@ -519,6 +522,45 @@ class CommandRunnerTest {
         val r = runner.runOnTap("rm ", apps[2])
         assertEquals(listOf("uninstall Camera"), actions.calls)
         assertEquals("> rm Camera", texts(r)[0])
+    }
+
+    @Test
+    fun fmParsesOnlyTheBareWord() {
+        assertEquals(Command.Fm, CommandParser.parse("fm"))
+        assertEquals(Command.Fm, CommandParser.parse(" Radio "))
+        assertEquals(Command.Search("radio garden"), CommandParser.parse("radio garden"))
+        assertEquals("", CommandParser.filterText("fm"))
+    }
+
+    private val withFm = apps + AppEntry("FM Radio", "com.android.fmradio", "FmMainActivity", removable = false)
+
+    @Test
+    fun fmOpensTheFmApp() {
+        val r = runner.run("fm", withFm)
+        assertEquals(listOf("> fm"), texts(r))
+        assertEquals(listOf("launch FM Radio"), actions.calls)
+    }
+
+    @Test
+    fun fmWarnsWithoutHeadphonesButStillOpens() {
+        actions.headphones = false
+        val r = runner.run("radio", withFm)
+        assertEquals(listOf("> radio", "fm: plug in wired", "headphones: antenna"), texts(r))
+        assertEquals(listOf("launch FM Radio"), actions.calls)
+        texts(r).forEach { assertTrue(it.length <= 22, "too wide: $it") }
+    }
+
+    @Test
+    fun fmSaysSoWhenThereIsNoFmApp() {
+        val r = runner.run("fm", apps)
+        assertEquals(listOf("> fm", "fm: no FM radio app"), texts(r))
+        assertTrue(actions.calls.isEmpty())
+    }
+
+    @Test
+    fun fmWithUnknownHeadphonesJustOpens() {
+        actions.headphones = null
+        assertEquals(listOf("> fm"), texts(runner.run("fm", withFm)))
     }
 
     @Test

@@ -7,6 +7,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.app.NotificationManager
 import kotlin.math.roundToInt
@@ -177,6 +178,16 @@ class LauncherAppsSource(private val context: Context) : AppSource {
             Outcome.NEEDS_PERMISSION
         }
     }
+
+    // --- FM radio ------------------------------------------------------------
+    // Only the phone's own FM app can tune (it's a system app with access to
+    // the FM chip), so `fm` opens it. The chip uses the headphone cable as its
+    // antenna, which needs no permission to check.
+
+    override fun headphonesPlugged(): Boolean =
+        audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+            it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+        }
 
     // --- Jelly Star rear LEDs ("LED belt") --------------------------------
     // Unihertz keeps the LED state in Settings.System keys that any app can

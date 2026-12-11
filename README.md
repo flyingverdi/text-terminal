@@ -60,6 +60,7 @@ Type at the `>` prompt. Anything that isn't a command filters the list, and Ente
 | `sw [start\|stop\|lap\|reset]` | Stopwatch (also `stopwatch`). While it has time on it, a green line under the clock shows it. `sw` alone prints the time and laps. |
 | `leds [settings]` | Shows the Jelly Star's rear LED settings; `leds settings` opens Unihertz's LED app to change them |
 | `wallpaper [plain]` | Sets the lock screen to the launcher's divider and prompt and the home wallpaper to its background (see below); `plain` sets the plain background on both |
+| `fm` / `radio` | Opens the phone's FM Radio app. If no wired headphones are plugged in it says so first, since the FM radio uses their cable as its antenna. (Android has no FM API for other apps: only the built-in FM app, a system app, can reach the tuner.) `radio garden` and other longer text still search the app list. |
 | `hack [target]` | Just for fun: a green-on-black "movie hacking" screen that types out fake scans, password cracking and decryption, then ACCESS GRANTED. Nothing real happens. Tap to skip to the end, tap again (or Back) to close. |
 | `settings` | Android settings |
 | `clear` | Clear the output |

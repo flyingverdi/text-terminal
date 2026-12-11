@@ -79,6 +79,12 @@ interface LauncherActions {
      * [query] is null. False if no store or browser could open it.
      */
     fun findInStore(query: String?): Boolean = false
+
+    /**
+     * Whether wired headphones are plugged in; the FM radio uses their cable
+     * as its antenna. Null if the phone can't tell.
+     */
+    fun headphonesPlugged(): Boolean? = null
 }
 
 enum class StopwatchAction { START, STOP, LAP, RESET }
@@ -140,6 +146,9 @@ sealed interface Command {
     /** `add` opens the app store; `add <name>` searches it for new apps. */
     data class Add(val query: String?) : Command
 
+    /** `fm` / `radio`: opens the phone's FM radio app. */
+    data object Fm : Command
+
     /** A known command used wrongly, such as `volume loud`. */
     data class Usage(val message: String) : Command
     data object Clear : Command
@@ -177,6 +186,8 @@ object CommandParser {
                 else -> Command.Usage("usage: weather [refresh]")
             }
         }
+        // Only the bare word: `radio garden` still searches for that app.
+        if ((word == "fm" || word == "radio") && rest.isEmpty()) return Command.Fm
         if (word == "hack") return Command.Hack(rest.ifEmpty { null })
         parseDevice(word, rest.lowercase())?.let { return it }
         return Command.Search(text)
@@ -400,6 +411,7 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("wallpaper: not allowed here")))
             }
+            Command.Fm -> Result(listOf(echo) + runFm(apps))
             is Command.Hack -> Result(listOf(echo, info("hack: just kidding ;)")), hack = HackScript.generate(c.target, random))
             is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
@@ -436,6 +448,17 @@ class CommandRunner(
             actions.uninstall(app)
             listOf(info("rm: asked Android to remove '${app.label}', confirm on screen"))
         }
+    }
+
+    private fun runFm(apps: List<AppEntry>): List<OutputLine> {
+        val app = FmRadio.pickApp(apps) ?: return listOf(error("fm: no FM radio app"))
+        val antenna = if (actions.headphonesPlugged() == false) {
+            listOf(info("fm: plug in wired"), info("headphones: antenna"))
+        } else {
+            emptyList()
+        }
+        actions.launch(app)
+        return antenna
     }
 
     private fun runAlarm(action: AlarmAction): List<OutputLine> {
@@ -515,6 +538,7 @@ class CommandRunner(
             "sw         stopwatch",
             "leds       [settings]",
             "wallpaper  [plain]",
+            "fm         FM radio",
             "hack       [target]",
             "settings   android",
             "clear      clear log",
