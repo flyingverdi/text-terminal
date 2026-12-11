@@ -73,6 +73,9 @@ private class FakeActions : LauncherActions {
     var hasSignal = true
     override fun openSignal(section: SignalSection?): Boolean { if (hasSignal) calls += "signal $section"; return hasSignal }
 
+    var hasScope = true
+    override fun openAudioScope(): Boolean { if (hasScope) calls += "scope"; return hasScope }
+
     var hiddenIcons: Set<String>? = setOf("rotate", "headset")
     var canWriteIcons = true
     override fun hiddenStatusIcons() = hiddenIcons
@@ -565,6 +568,16 @@ class CommandRunnerTest {
     @Test
     fun otherCommandsStartNoHack() {
         assertEquals(null, runner.run("help", apps).hack)
+    }
+
+    @Test
+    fun scopeOpensAudioScope() {
+        assertEquals(Command.Scope, CommandParser.parse(" Scope "))
+        assertEquals(Command.Search("scope x"), CommandParser.parse("scope x"))
+        assertEquals(listOf("> scope"), texts(runner.run("scope", apps)))
+        assertEquals(listOf("scope"), actions.calls)
+        actions.hasScope = false
+        assertEquals("scope: not available", texts(runner.run("scope", apps)).last())
     }
 
     @Test

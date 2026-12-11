@@ -3,4 +3,5 @@
     <!-- Side apps, listed in the app list (and in other launchers) under these names. -->
     <string name="signal_viewer">Signal Viewer</string>
     <string name="ir_remote">IR Remote</string>
+    <string name="audio_scope">Audio Scope</string>
 </resources>

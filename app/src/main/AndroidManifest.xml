@@ -47,6 +47,13 @@
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
+    <!--
+        scope: Audio Scope listens to the microphone, only while its screen is
+        visible. Asked for the first time it opens. Nothing is recorded to disk.
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
     <!-- ir: sends codes from the IR blaster. Granted at install. -->
     <uses-permission android:name="android.permission.TRANSMIT_IR" />
     <uses-feature android:name="android.hardware.consumerir" android:required="false" />
@@ -100,6 +107,21 @@
             android:exported="true"
             android:label="@string/signal_viewer"
             android:taskAffinity="dev.textterminal.launcher.signalviewer">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            Audio Scope (`scope`): microphone spectrum analyser and dB meter.
+            Listed as its own app, in its own task, like Signal Viewer.
+        -->
+        <activity
+            android:name=".AudioScopeActivity"
+            android:exported="true"
+            android:label="@string/audio_scope"
+            android:taskAffinity="dev.textterminal.launcher.audioscope">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

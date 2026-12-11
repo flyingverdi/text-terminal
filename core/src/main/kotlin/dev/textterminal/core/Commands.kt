@@ -89,6 +89,9 @@ interface LauncherActions {
     /** The phone's IR blaster, or null if it has none. */
     fun irInfo(): IrInfo? = null
 
+    /** Opens Audio Scope, the microphone spectrum analyser and dB meter. False if it could not open. */
+    fun openAudioScope(): Boolean = false
+
     /** Sends [signal] from the IR blaster without waiting for it. False if it could not be sent. */
     fun transmitIr(signal: IrSignal): Boolean = false
 
@@ -173,6 +176,9 @@ sealed interface Command {
      */
     data class Signal(val section: SignalSection?) : Command
 
+    /** `scope`: Audio Scope, the mic spectrum analyser and dB meter. */
+    data object Scope : Command
+
     /** `ir ...`: the IR remote. */
     data class Ir(val action: IrAction) : Command
 
@@ -221,6 +227,7 @@ object CommandParser {
             if (rest.isEmpty()) return Command.Signal(null)
             return SignalSection.named(rest)?.let { Command.Signal(it) } ?: Command.Usage(SIGNAL_USAGE)
         }
+        if (word == "scope" && rest.isEmpty()) return Command.Scope
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
         if (word == "icon" || word == "icons") return IconParser.parse(rest)
         parseDevice(word, rest.lowercase())?.let { return it }
@@ -467,6 +474,11 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("sigview: not available")))
             }
+            Command.Scope -> if (actions.openAudioScope()) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("scope: not available")))
+            }
             is Command.Ir -> runIr(c.action, echo)
             is Command.Icon -> Result(listOf(echo) + runIcon(c.action))
             is Command.Usage -> Result(listOf(echo, error(c.message)))
@@ -680,6 +692,7 @@ class CommandRunner(
             "wallpaper  [plain]",
             "hack       [target]",
             "sigview    radio info",
+            "scope      audio scope",
             "ir         remote",
             "icon       status bar",
             "settings   android",
