@@ -37,6 +37,7 @@ fun LauncherRoute(
     val stopwatch by viewModel.stopwatch.collectAsStateWithLifecycle()
     val weather by viewModel.weather.collectAsStateWithLifecycle()
     val hack by viewModel.hack.collectAsStateWithLifecycle()
+    val remote by viewModel.remote.collectAsStateWithLifecycle()
 
     // While the stopwatch runs and the screen is visible, redraw once a second.
     var tick by remember { mutableLongStateOf(viewModel.now()) }
@@ -87,6 +88,9 @@ fun LauncherRoute(
 
         // `hack` covers the whole screen until it is tapped away or Back is pressed.
         hack?.let { HackScreen(it, onExit = viewModel::endHack) }
+
+        // `ir <remote>` shows its buttons until Back or [exit].
+        remote?.let { IrRemoteScreen(it.remote, it.status, onPress = viewModel::pressIr, onExit = viewModel::closeRemote) }
     }
 }
 
