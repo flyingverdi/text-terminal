@@ -79,6 +79,12 @@ interface LauncherActions {
      * [query] is null. False if no store or browser could open it.
      */
     fun findInStore(query: String?): Boolean = false
+
+    /**
+     * Opens the signal screen (cell, GNSS, Wi-Fi and Bluetooth), on [section]
+     * or on all of them when null. False if it could not open.
+     */
+    fun openSignal(section: SignalSection?): Boolean = false
 }
 
 enum class StopwatchAction { START, STOP, LAP, RESET }
@@ -140,6 +146,9 @@ sealed interface Command {
     /** `add` opens the app store; `add <name>` searches it for new apps. */
     data class Add(val query: String?) : Command
 
+    /** `signal` shows every radio; `signal wifi` (or cell, gps, bt) just one. */
+    data class Signal(val section: SignalSection?) : Command
+
     /** A known command used wrongly, such as `volume loud`. */
     data class Usage(val message: String) : Command
     data object Clear : Command
@@ -178,6 +187,10 @@ object CommandParser {
             }
         }
         if (word == "hack") return Command.Hack(rest.ifEmpty { null })
+        if (word == "signal" || word == "sig") {
+            if (rest.isEmpty()) return Command.Signal(null)
+            return SignalSection.named(rest)?.let { Command.Signal(it) } ?: Command.Usage(SIGNAL_USAGE)
+        }
         parseDevice(word, rest.lowercase())?.let { return it }
         return Command.Search(text)
     }
@@ -224,6 +237,8 @@ object CommandParser {
         }
         else -> null
     }
+
+    private const val SIGNAL_USAGE = "usage: signal [cell|gps|wifi|bt]"
 
     private const val TIMER_USAGE = "usage: timer 5m [label]"
 
@@ -401,6 +416,11 @@ class CommandRunner(
                 Result(listOf(echo, error("wallpaper: not allowed here")))
             }
             is Command.Hack -> Result(listOf(echo, info("hack: just kidding ;)")), hack = HackScript.generate(c.target, random))
+            is Command.Signal -> if (actions.openSignal(c.section)) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("signal: not available")))
+            }
             is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
             Command.Help -> Result(listOf(echo) + HELP.map(::info))
@@ -516,6 +536,7 @@ class CommandRunner(
             "leds       [settings]",
             "wallpaper  [plain]",
             "hack       [target]",
+            "signal     radio info",
             "settings   android",
             "clear      clear log",
             "help       this list",

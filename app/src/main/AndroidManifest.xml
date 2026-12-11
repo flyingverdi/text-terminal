@@ -23,6 +23,21 @@
     <!-- wallpaper: sets the Gotham lock and home screen wallpapers. Granted at install. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
+    <!--
+        signal: what the radios hear. Asked for only when the signal screen
+        opens, and the radios are only listened to while it is visible.
+        Cell towers, satellites and Wi-Fi scans all need precise location.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+
     <!-- Needed on Android 11+ to see every app that has a launcher icon. -->
     <queries>
         <!-- Unihertz's LED settings app, opened by `leds settings`. -->
@@ -62,5 +77,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The `signal` side app: cell, GNSS, Wi-Fi and Bluetooth info. -->
+        <activity
+            android:name=".SignalActivity"
+            android:exported="false"
+            android:excludeFromRecents="true" />
     </application>
 </manifest>

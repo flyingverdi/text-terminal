@@ -61,6 +61,7 @@ Type at the `>` prompt. Anything that isn't a command filters the list, and Ente
 | `leds [settings]` | Shows the Jelly Star's rear LED settings; `leds settings` opens Unihertz's LED app to change them |
 | `wallpaper [plain]` | Sets the lock screen to the launcher's divider and prompt and the home wallpaper to its background (see below); `plain` sets the plain background on both |
 | `hack [target]` | Just for fun: a green-on-black "movie hacking" screen that types out fake scans, password cracking and decryption, then ACCESS GRANTED. Nothing real happens. Tap to skip to the end, tap again (or Back) to close. |
+| `signal [cell\|gps\|wifi\|bt]` | Opens the signal screen: cell towers (serving cell first, with band, PCI, channel, RSRP, RSRQ and SNR), GNSS satellites (constellation, band, elevation, azimuth, C/N0, `*` = used in the fix), Wi-Fi networks (RSSI, channel, band) and nearby Bluetooth LE devices. Asks for precise location and nearby-devices access the first time. The radios are only scanned while the screen is open. Tap the tabs to show one radio. `sig` works too. |
 | `settings` | Android settings |
 | `clear` | Clear the output |
 | `help` | List the commands |

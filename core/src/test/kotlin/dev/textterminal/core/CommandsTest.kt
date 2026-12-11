@@ -69,6 +69,9 @@ private class FakeActions : LauncherActions {
 
     var hasStore = true
     override fun findInStore(query: String?): Boolean { if (hasStore) calls += "store $query"; return hasStore }
+
+    var hasSignal = true
+    override fun openSignal(section: SignalSection?): Boolean { if (hasSignal) calls += "signal $section"; return hasSignal }
 }
 
 private fun app(label: String, removable: Boolean = true) = AppEntry(label, "pkg.$label", "Main", removable)
@@ -97,6 +100,19 @@ class CommandParserTest {
         assertEquals(Command.Hack(null), CommandParser.parse("hack"))
         assertEquals(Command.Hack("NASA"), CommandParser.parse("HACK  NASA "))
         assertEquals("", CommandParser.filterText("hack nasa"))
+    }
+
+    @Test
+    fun signalTakesAnOptionalSection() {
+        assertEquals(Command.Signal(null), CommandParser.parse("signal"))
+        assertEquals(Command.Signal(null), CommandParser.parse("SIG"))
+        assertEquals(Command.Signal(SignalSection.WIFI), CommandParser.parse("signal WiFi"))
+        assertEquals(Command.Signal(SignalSection.GNSS), CommandParser.parse("signal gps"))
+        assertEquals(Command.Signal(SignalSection.GNSS), CommandParser.parse("sig sats"))
+        assertEquals(Command.Signal(SignalSection.CELL), CommandParser.parse("signal cell"))
+        assertEquals(Command.Signal(SignalSection.BLUETOOTH), CommandParser.parse("signal bluetooth"))
+        assertIs<Command.Usage>(CommandParser.parse("signal fm"))
+        assertEquals("", CommandParser.filterText("signal wifi"))
     }
 
     @Test
@@ -533,6 +549,16 @@ class CommandRunnerTest {
     @Test
     fun otherCommandsStartNoHack() {
         assertEquals(null, runner.run("help", apps).hack)
+    }
+
+    @Test
+    fun signalOpensTheSignalScreen() {
+        assertEquals(listOf("> signal"), texts(runner.run("signal", apps)))
+        assertEquals(listOf("> signal bt"), texts(runner.run("signal bt", apps)))
+        assertEquals(listOf("signal null", "signal BLUETOOTH"), actions.calls)
+        assertEquals("usage: signal [cell|gps|wifi|bt]", texts(runner.run("signal am", apps)).last())
+        actions.hasSignal = false
+        assertEquals("signal: not available", texts(runner.run("signal", apps)).last())
     }
 
     @Test
