@@ -188,6 +188,17 @@ class LauncherViewModel(
         clearOutput()
     }
 
+    /**
+     * The IR Remote entry in the app list: starts fresh, runs `ir` to show
+     * the blaster and the remotes, and leaves `ir ` typed so a remote's
+     * name opens it.
+     */
+    fun openIrRemote() {
+        reset()
+        show(runner.run("ir", allApps.value))
+        query.value = "ir "
+    }
+
     private fun hasError() = _output.value.any { it.kind == OutputLine.Kind.ERROR }
 
     private fun clearOutput() {
