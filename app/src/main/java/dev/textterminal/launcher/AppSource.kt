@@ -31,6 +31,7 @@ import dev.textterminal.core.LauncherActions
 import dev.textterminal.core.Outcome
 import dev.textterminal.core.RingerMode
 import dev.textterminal.core.SignalSection
+import dev.textterminal.core.StatusIcons
 import dev.textterminal.core.Stopwatch
 import dev.textterminal.core.WallpaperStyle
 
@@ -369,11 +370,47 @@ class LauncherAppsSource(private val context: Context) : AppSource {
         irPrefs.edit().putString("remotes", remotes.serialize()).apply()
     }
 
+    // --- status bar icons ---------------------------------------------------------
+    // SystemUI hides the slots listed in the secure setting icon_blacklist.
+    // Writing it needs WRITE_SECURE_SETTINGS, which only adb can grant. Apps
+    // targeting Android 12+ may not be allowed to read it back, so the last
+    // value written is also kept here.
+
+    private val iconPrefs = context.getSharedPreferences("icons", Context.MODE_PRIVATE)
+
+    override fun hiddenStatusIcons(): Set<String>? {
+        val value = try {
+            Settings.Secure.getString(context.contentResolver, ICON_HIDE_LIST)
+        } catch (e: SecurityException) {
+            return iconPrefs.getString(ICON_HIDE_LIST, null)?.let(StatusIcons::parse)
+        }
+        return StatusIcons.parse(value)
+    }
+
+    override fun setHiddenStatusIcons(slots: Set<String>?): Boolean {
+        if (context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        val value = StatusIcons.format(slots ?: StatusIcons.DEFAULT_HIDDEN)
+        return try {
+            Settings.Secure.putString(context.contentResolver, ICON_HIDE_LIST, value)
+            iconPrefs.edit().putString(ICON_HIDE_LIST, value).apply()
+            true
+        } catch (e: SecurityException) {
+            false
+        }
+    }
+
+    override fun ownPackage(): String = context.packageName
+
     private val wallpaper by lazy { WallpaperPainter(context) }
 
     override fun setWallpaper(style: WallpaperStyle): Boolean = wallpaper.set(style)
 
     private companion object {
+        const val ICON_HIDE_LIST = "icon_blacklist"
         const val LED_SETTINGS_PACKAGE = "com.agui.ledsettings"
         const val LED_SETTINGS_ACTIVITY = "com.agui.ledsettings.LedSettingsActivity"
     }

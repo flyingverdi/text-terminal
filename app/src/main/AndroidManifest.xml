@@ -14,6 +14,15 @@
         android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
+    <!--
+        icon: hides status bar icons by editing the secure setting icon_blacklist.
+        Only adb can grant this: adb shell pm grant dev.textterminal.launcher
+        android.permission.WRITE_SECURE_SETTINGS
+    -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
     <!-- silence / vibrate: the user grants Do Not Disturb access once. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 

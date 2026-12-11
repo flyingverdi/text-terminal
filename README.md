@@ -63,6 +63,7 @@ Type at the `>` prompt. Anything that isn't a command filters the list, and Ente
 | `hack [target]` | Just for fun: a green-on-black "movie hacking" screen that types out fake scans, password cracking and decryption, then ACCESS GRANTED. Nothing real happens. Tap to skip to the end, tap again (or Back) to close. |
 | `signal [cell\|gps\|wifi\|bt]` | Opens the signal screen: cell towers (serving cell first, with band, PCI, channel, RSRP, RSRQ and SNR), GNSS satellites (constellation, band, elevation, azimuth, C/N0, `*` = used in the fix), Wi-Fi networks (RSSI, channel, band) and nearby Bluetooth LE devices. Asks for precise location and nearby-devices access the first time. The radios are only scanned while the screen is open. Tap the tabs to show one radio. `sig` works too. |
 | `ir [remote] [button]` | IR remote (also `remote`). `ir` shows whether the phone's IR blaster is ready and lists remotes; `ir lg` opens a full-screen remote (tap a button to send, hold to repeat); `ir lg power` sends one button. See below. |
+| `icon [hide\|show <name>]` | Hides or shows status bar icons. `icon` lists the hidden ones; `icon hide alarm`, `icon show wifi` (several names at once work); `icon reset` goes back to the phone's default; `icon names` lists slot names. Needs a one-time grant from a computer, see below. |
 | `settings` | Android settings |
 | `clear` | Clear the output |
 | `help` | List the commands |
@@ -87,6 +88,16 @@ clock styles, pick the thinnest one.
 
 `./gradlew :core:test` writes previews of every wallpaper at the Jelly Star's 480×854 to
 `core/build/wallpaper-preview/`.
+
+## Status bar icons
+
+`icon` edits Android's hidden list of status bar icons (the secure setting `icon_blacklist`, the same one System UI Tuner uses). Android only lets apps change it after a one-time grant over USB debugging:
+
+```
+adb shell pm grant dev.textterminal.launcher android.permission.WRITE_SECURE_SETTINGS
+```
+
+The grant lasts until the launcher is uninstalled. Names: `alarm`, `wifi`, `bt`, `mobile` (or `cell`), `airplane`, `dnd`, `location`, `hotspot`, `nfc`, `vpn`, `volume`, `headset`, `rotate`, `clock`, and any other slot name as typed. Some phones ignore the list for certain icons, such as the battery.
 
 ## IR remote
 
