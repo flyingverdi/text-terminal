@@ -150,7 +150,11 @@ class SignalScanner(private val context: Context) {
         }
         var last: Location? = null
         fun fix() = last?.let {
-            GnssFix(it.accuracy.toDouble(), (SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos) / 1_000_000_000)
+            GnssFix(
+                it.accuracy.toDouble(),
+                (SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos) / 1_000_000_000,
+                it.altitude.takeIf { _ -> it.hasAltitude() },
+            )
         }
         val status = object : GnssStatus.Callback() {
             override fun onSatelliteStatusChanged(status: GnssStatus) {

@@ -17,7 +17,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -40,8 +44,33 @@ object SignalTags {
     fun tab(section: SignalSection?) = "signal_tab:${section?.title ?: "all"}"
 }
 
-/** Smaller than the home screen so a [SignalFormat.WIDTH]-character line fits. */
-private val SignalText = TerminalText.copy(fontSize = 12.sp)
+/**
+ * Smaller than the home screen so a [SignalFormat.WIDTH]-character line fits
+ * the Jelly Star (28 x 0.6em at 13sp is 218dp of its 240dp), with extra line
+ * spacing so the tables are easier to follow.
+ */
+private val SignalText = TerminalText.copy(fontSize = 13.sp, lineHeight = 17.sp)
+
+/** Red to green for signal levels 0 to 4. */
+private fun levelColor(level: Int): Color = when (level) {
+    4, 3 -> Gotham.green
+    2 -> Gotham.yellow
+    1 -> Gotham.orange
+    else -> Gotham.red
+}
+
+private val dbmToken = Regex("-\\d+")
+
+/** [line] with its `#` bar and its first dBm figure coloured by strength. */
+private fun colored(line: SignalLine): AnnotatedString {
+    val level = line.level ?: return AnnotatedString(line.text)
+    val style = SpanStyle(color = levelColor(level))
+    return buildAnnotatedString {
+        append(line.text)
+        Regex("#+").findAll(line.text).forEach { addStyle(style, it.range.first, it.range.last + 1) }
+        dbmToken.find(line.text)?.let { addStyle(style, it.range.first, it.range.last + 1) }
+    }
+}
 
 /**
  * The `signal` side app: every radio the phone can hear, as terminal text.
@@ -63,10 +92,10 @@ fun SignalScreen(
             .fillMaxSize()
             .background(Gotham.background)
             .safeDrawingPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 8.dp, vertical = 8.dp)
             .testTag(SignalTags.SCREEN),
     ) {
-        Text("$ signal", style = SignalText, color = Gotham.foregroundBright)
+        Text("$ sigview", style = SignalText, color = Gotham.foregroundBright)
         Row(Modifier.padding(vertical = 6.dp)) {
             (listOf<SignalSection?>(null) + SignalSection.entries).forEach { s ->
                 val selected = s == section
@@ -84,12 +113,15 @@ fun SignalScreen(
         LazyColumn(Modifier.fillMaxWidth().testTag(SignalTags.LIST)) {
             itemsIndexed(lines) { _, line ->
                 Text(
-                    line.text,
+                    colored(line),
                     style = SignalText,
                     softWrap = false,
                     maxLines = 1,
+                    fontWeight = if (line.kind == SignalLine.Kind.HEADER) FontWeight.Bold else FontWeight.Normal,
                     color = when (line.kind) {
                         SignalLine.Kind.HEADER -> Gotham.cyan
+                        SignalLine.Kind.COLUMNS -> Gotham.magenta
+                        SignalLine.Kind.STAT -> Gotham.foregroundBright
                         SignalLine.Kind.ACTIVE -> Gotham.green
                         SignalLine.Kind.ROW -> Gotham.foreground
                         SignalLine.Kind.DIM -> Gotham.foregroundDim
@@ -124,7 +156,7 @@ private fun SignalScreenPreview() {
                         Satellite(Constellation.GALILEO, 5, 44.0, 70.0, 10.0, true, 1176.45e6),
                     ),
                 ),
-                fix = GnssFix(4.0, 1),
+                fix = GnssFix(4.0, 1, 120.0),
                 wifi = SignalPart(listOf(WifiNetwork("home", "a", -48, 5180, connected = true))),
                 bluetooth = SignalPart(listOf(BtDevice("Buds", "00:11:22:33:44:55", -60))),
             ),
