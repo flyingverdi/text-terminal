@@ -88,8 +88,8 @@ fun HackScreen(script: List<HackLine>, onExit: () -> Unit) {
 
     val lines = remember(script, shown, typed) { visibleLines(script, shown, typed) }
     val state = rememberLazyListState()
-    // Keep the newest line, or the closing hint, in view.
-    LaunchedEffect(lines.size, done) { state.scrollToItem(if (done) lines.size else lines.lastIndex) }
+    // Keep the newest line in view.
+    LaunchedEffect(lines.size) { state.scrollToItem(lines.lastIndex) }
 
     LazyColumn(
         state = state,
@@ -124,9 +124,6 @@ fun HackScreen(script: List<HackLine>, onExit: () -> Unit) {
                     },
                 )
             }
-        }
-        if (done) {
-            item { Text("\n[ tap to exit ]", style = HackText, color = Phosphor.dim) }
         }
     }
 }
