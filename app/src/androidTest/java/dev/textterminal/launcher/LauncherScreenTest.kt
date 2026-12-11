@@ -2,6 +2,7 @@ package dev.textterminal.launcher
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -77,8 +78,8 @@ class LauncherScreenTest {
             AppEntry("Phone", "p.Phone", "Main", removable = false),
     )
 
-    private fun show(weather: WeatherSource? = null) {
-        val viewModel = LauncherViewModel(source, io = Dispatchers.Unconfined, weatherSource = weather)
+    private fun show(weather: WeatherSource? = null, errorLingerMs: Long = 60_000) {
+        val viewModel = LauncherViewModel(source, io = Dispatchers.Unconfined, weatherSource = weather, errorLingerMs = errorLingerMs)
         rule.setContent {
             TerminalTheme {
                 LauncherRoute(viewModel, now = LocalDateTime.of(2026, 12, 9, 23, 7), onLongPress = {})
@@ -270,5 +271,45 @@ class LauncherScreenTest {
         type("clear")
         enter()
         rule.onNodeWithTag(Tags.OUTPUT).assertDoesNotExist()
+    }
+
+    @Test
+    fun eachCommandReplacesTheLastOutput() {
+        show()
+        type("help")
+        enter()
+        type("rm cam")
+        enter()
+        rule.onNodeWithText("rm: 'cam' matches 2 apps: Camera, Bandcamp").assertIsDisplayed()
+        rule.onNodeWithText(CommandRunner.HELP.last()).assertDoesNotExist()
+    }
+
+    @Test
+    fun typingAgainDismissesAnError() {
+        show()
+        type("rm cam")
+        enter()
+        rule.onNodeWithText("rm: 'cam' matches 2 apps: Camera, Bandcamp").assertIsDisplayed()
+        type("c")
+        rule.onNodeWithTag(Tags.OUTPUT).assertDoesNotExist()
+    }
+
+    @Test
+    fun anErrorClearsItselfAfterAFewSeconds() {
+        show(errorLingerMs = 300)
+        type("rm cam")
+        enter()
+        rule.waitUntil(timeoutMillis = 5_000) {
+            rule.onAllNodesWithTag(Tags.OUTPUT).fetchSemanticsNodes().isEmpty()
+        }
+    }
+
+    @Test
+    fun helpStaysWhileTyping() {
+        show()
+        type("help")
+        enter()
+        type("c")
+        rule.onNodeWithText(CommandRunner.HELP.last()).assertIsDisplayed()
     }
 }

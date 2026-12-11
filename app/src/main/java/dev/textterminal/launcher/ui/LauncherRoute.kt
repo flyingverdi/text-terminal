@@ -79,7 +79,7 @@ fun LauncherRoute(
             onWeatherTap = {
                 if (weather.problem == LauncherViewModel.NEEDS_LOCATION) onRequestLocation() else viewModel.refreshWeather(force = true)
             },
-            onQueryChange = { viewModel.query.value = it },
+            onQueryChange = viewModel::type,
             onSubmit = viewModel::submit,
             onAppTap = viewModel::tap,
             onLongPress = onLongPress ?: { context.openAppInfo(it) },
