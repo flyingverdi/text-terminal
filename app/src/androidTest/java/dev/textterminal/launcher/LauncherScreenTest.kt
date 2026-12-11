@@ -18,6 +18,7 @@ import dev.textterminal.core.Units
 import dev.textterminal.core.Weather
 import dev.textterminal.core.WeatherFormat
 import dev.textterminal.core.RingerMode
+import dev.textterminal.launcher.ui.HackTags
 import dev.textterminal.launcher.ui.LauncherRoute
 import dev.textterminal.launcher.ui.Tags
 import dev.textterminal.launcher.ui.TerminalTheme
@@ -191,6 +192,31 @@ class LauncherScreenTest {
         }
         assertEquals(listOf("flashlight true", "volume 40", "brightness 20", "ringer VIBRATE", "timer 300", "alarm 7:0"), source.calls)
         rule.onNodeWithText("alarm: 07:00 AM once").assertIsDisplayed()
+    }
+
+    @Test
+    fun hackPlaysFullScreenAndTapCloses() {
+        show()
+        type("hack nasa")
+        enter()
+        rule.onNodeWithTag(HackTags.SCREEN).assertIsDisplayed()
+        rule.mainClock.advanceTimeBy(30_000)
+        rule.onNodeWithText("ACCESS GRANTED").assertIsDisplayed()
+        rule.onNodeWithTag(HackTags.SCREEN).performClick()
+        rule.onNodeWithTag(HackTags.SCREEN).assertDoesNotExist()
+        rule.onNodeWithText("hack: just kidding ;)").assertIsDisplayed()
+        assertEquals(emptyList<String>(), source.calls)
+    }
+
+    @Test
+    fun tappingHackWhilePlayingSkipsToTheEnd() {
+        show()
+        type("hack")
+        enter()
+        rule.onNodeWithTag(HackTags.SCREEN).performClick()
+        rule.onNodeWithText("ACCESS GRANTED").assertIsDisplayed()
+        rule.onNodeWithTag(HackTags.SCREEN).performClick()
+        rule.onNodeWithTag(HackTags.SCREEN).assertDoesNotExist()
     }
 
     @Test

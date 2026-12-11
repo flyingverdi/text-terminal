@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +36,7 @@ fun LauncherRoute(
     val output by viewModel.output.collectAsStateWithLifecycle()
     val stopwatch by viewModel.stopwatch.collectAsStateWithLifecycle()
     val weather by viewModel.weather.collectAsStateWithLifecycle()
+    val hack by viewModel.hack.collectAsStateWithLifecycle()
 
     // While the stopwatch runs and the screen is visible, redraw once a second.
     var tick by remember { mutableLongStateOf(viewModel.now()) }
@@ -66,21 +68,26 @@ fun LauncherRoute(
         }
     }
 
-    LauncherScreen(
-        apps = apps,
-        query = query,
-        output = output,
-        now = now,
-        stopwatchLine = stopwatchLine,
-        weather = weather,
-        onWeatherTap = {
-            if (weather.problem == LauncherViewModel.NEEDS_LOCATION) onRequestLocation() else viewModel.refreshWeather(force = true)
-        },
-        onQueryChange = { viewModel.query.value = it },
-        onSubmit = viewModel::submit,
-        onAppTap = viewModel::tap,
-        onLongPress = onLongPress ?: { context.openAppInfo(it) },
-    )
+    Box {
+        LauncherScreen(
+            apps = apps,
+            query = query,
+            output = output,
+            now = now,
+            stopwatchLine = stopwatchLine,
+            weather = weather,
+            onWeatherTap = {
+                if (weather.problem == LauncherViewModel.NEEDS_LOCATION) onRequestLocation() else viewModel.refreshWeather(force = true)
+            },
+            onQueryChange = { viewModel.query.value = it },
+            onSubmit = viewModel::submit,
+            onAppTap = viewModel::tap,
+            onLongPress = onLongPress ?: { context.openAppInfo(it) },
+        )
+
+        // `hack` covers the whole screen until it is tapped away or Back is pressed.
+        hack?.let { HackScreen(it, onExit = viewModel::endHack) }
+    }
 }
 
 private fun Context.openAppInfo(app: AppEntry) {
