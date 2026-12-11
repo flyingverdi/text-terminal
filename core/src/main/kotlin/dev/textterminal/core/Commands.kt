@@ -86,6 +86,9 @@ interface LauncherActions {
      */
     fun openSignal(section: SignalSection?): Boolean = false
 
+    /** Opens NFC Reader. False if it could not open. */
+    fun openNfc(): Boolean = false
+
     /** The phone's IR blaster, or null if it has none. */
     fun irInfo(): IrInfo? = null
 
@@ -173,6 +176,9 @@ sealed interface Command {
      */
     data class Signal(val section: SignalSection?) : Command
 
+    /** `nfcview`: NFC Reader. Not `nfc`, so an app with NFC in its name still comes up. */
+    data object Nfc : Command
+
     /** `ir ...`: the IR remote. */
     data class Ir(val action: IrAction) : Command
 
@@ -221,6 +227,7 @@ object CommandParser {
             if (rest.isEmpty()) return Command.Signal(null)
             return SignalSection.named(rest)?.let { Command.Signal(it) } ?: Command.Usage(SIGNAL_USAGE)
         }
+        if (word == "nfcview") return if (rest.isEmpty()) Command.Nfc else Command.Usage("usage: nfcview")
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
         if (word == "icon" || word == "icons") return IconParser.parse(rest)
         parseDevice(word, rest.lowercase())?.let { return it }
@@ -467,6 +474,11 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("sigview: not available")))
             }
+            Command.Nfc -> if (actions.openNfc()) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("nfcview: not available")))
+            }
             is Command.Ir -> runIr(c.action, echo)
             is Command.Icon -> Result(listOf(echo) + runIcon(c.action))
             is Command.Usage -> Result(listOf(echo, error(c.message)))
@@ -680,6 +692,7 @@ class CommandRunner(
             "wallpaper  [plain]",
             "hack       [target]",
             "sigview    radio info",
+            "nfcview    read a tag",
             "ir         remote",
             "icon       status bar",
             "settings   android",

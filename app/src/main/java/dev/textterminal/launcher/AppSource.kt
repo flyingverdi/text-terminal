@@ -115,6 +115,8 @@ class LauncherAppsSource(private val context: Context) : AppSource {
     override fun openSignal(section: SignalSection?): Boolean =
         tryStart(SignalActivity.intent(context, section))
 
+    override fun openNfc(): Boolean = tryStart(NfcActivity.intent(context))
+
     // --- Phone controls -------------------------------------------------
 
     private val camera = context.getSystemService(CameraManager::class.java)
