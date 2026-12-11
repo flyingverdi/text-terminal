@@ -60,6 +60,7 @@ Type at the `>` prompt. Anything that isn't a command filters the list, and Ente
 | `sw [start\|stop\|lap\|reset]` | Stopwatch (also `stopwatch`). While it has time on it, a green line under the clock shows it. `sw` alone prints the time and laps. |
 | `leds [settings]` | Shows the Jelly Star's rear LED settings; `leds settings` opens Unihertz's LED app to change them |
 | `wallpaper [plain]` | Sets the lock screen to the launcher's divider and prompt and the home wallpaper to its background (see below); `plain` sets the plain background on both |
+| `hack [target]` | Just for fun: a green-on-black "movie hacking" screen that types out fake scans, password cracking and decryption, then ACCESS GRANTED. Nothing real happens. Tap to skip to the end, tap again (or Back) to close. |
 | `settings` | Android settings |
 | `clear` | Clear the output |
 | `help` | List the commands |
@@ -113,4 +114,4 @@ then press Home and choose **text-terminal** as the default home app.
 ## Planned
 
 - Weather line (slow refresh to save battery)
-- Side apps: FM radio tuner, IR remote, radio/signal info, "hack button"
+- Side apps: FM radio tuner, IR remote, radio/signal info

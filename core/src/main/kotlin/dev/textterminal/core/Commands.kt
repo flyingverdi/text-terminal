@@ -134,6 +134,9 @@ sealed interface Command {
     /** `wallpaper` puts the divider and prompt on the lock screen; `wallpaper plain` sets the plain background. */
     data class Wallpaper(val style: WallpaperStyle) : Command
 
+    /** `hack [target]`: the joke movie-hacking screen. Null [target] picks one. */
+    data class Hack(val target: String?) : Command
+
     /** `add` opens the app store; `add <name>` searches it for new apps. */
     data class Add(val query: String?) : Command
 
@@ -174,6 +177,7 @@ object CommandParser {
                 else -> Command.Usage("usage: weather [refresh]")
             }
         }
+        if (word == "hack") return Command.Hack(rest.ifEmpty { null })
         parseDevice(word, rest.lowercase())?.let { return it }
         return Command.Search(text)
     }
@@ -290,13 +294,18 @@ fun resolveApp(apps: List<AppEntry>, target: String): Resolution {
  */
 class CommandRunner(
     private val actions: LauncherActions,
-    /** Monotonic milliseconds, for the stopwatch. */
+    /** Seeds the `hack` joke; tests pass a fixed one. */
+    private val random: kotlin.random.Random = kotlin.random.Random.Default,
+    /** Monotonic milliseconds, for the stopwatch. Last, so tests can pass it as a trailing lambda. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     /** The stopwatch; the caller saves it if it should survive a restart. */
     var stopwatch: Stopwatch = Stopwatch()
-    /** Result of running a line. [clear] means wipe the log before adding [lines]. */
-    data class Result(val lines: List<OutputLine>, val clear: Boolean = false)
+    /**
+     * Result of running a line. [clear] means wipe the log before adding
+     * [lines]. [hack] is a script for the full-screen hack joke to play.
+     */
+    data class Result(val lines: List<OutputLine>, val clear: Boolean = false, val hack: List<HackLine>? = null)
 
     fun run(input: String, apps: List<AppEntry>): Result {
         val echo = OutputLine("> ${input.trim()}", OutputLine.Kind.ECHO)
@@ -391,6 +400,7 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("wallpaper: not allowed here")))
             }
+            is Command.Hack -> Result(listOf(echo, info("hack: just kidding ;)")), hack = HackScript.generate(c.target, random))
             is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
             Command.Help -> Result(listOf(echo) + HELP.map(::info))
@@ -505,6 +515,7 @@ class CommandRunner(
             "sw         stopwatch",
             "leds       [settings]",
             "wallpaper  [plain]",
+            "hack       [target]",
             "settings   android",
             "clear      clear log",
             "help       this list",

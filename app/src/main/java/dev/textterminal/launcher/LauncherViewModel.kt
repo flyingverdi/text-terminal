@@ -7,6 +7,7 @@ import dev.textterminal.core.AppFilter
 import dev.textterminal.core.AppSorter
 import dev.textterminal.core.CommandParser
 import dev.textterminal.core.CommandRunner
+import dev.textterminal.core.HackLine
 import dev.textterminal.core.OutputLine
 import dev.textterminal.core.LauncherActions
 import dev.textterminal.core.Stopwatch
@@ -49,7 +50,7 @@ class LauncherViewModel(
         override fun weatherProblem() = _weather.value.problem
         override fun refreshWeather() = this@LauncherViewModel.refreshWeather(force = true)
     }
-    private val runner = CommandRunner(actions, clock).apply { stopwatch = source.loadStopwatch() }
+    private val runner = CommandRunner(actions, clock = clock).apply { stopwatch = source.loadStopwatch() }
 
     private val _stopwatch = MutableStateFlow(runner.stopwatch)
 
@@ -64,6 +65,16 @@ class LauncherViewModel(
 
     /** Lines printed above the prompt, newest last. */
     val output: StateFlow<List<OutputLine>> = _output.asStateFlow()
+
+    private val _hack = MutableStateFlow<List<HackLine>?>(null)
+
+    /** The `hack` joke's script while its screen is showing, else null. */
+    val hack: StateFlow<List<HackLine>?> = _hack.asStateFlow()
+
+    /** Closes the hack screen. */
+    fun endHack() {
+        _hack.value = null
+    }
 
     val visibleApps: StateFlow<List<AppEntry>> =
         combine(allApps, query) { apps, q -> AppFilter.filter(apps, CommandParser.filterText(q)) }
@@ -118,6 +129,7 @@ class LauncherViewModel(
 
     /** Home pressed while already home: start fresh. */
     fun reset() {
+        _hack.value = null
         query.value = ""
         _output.value = emptyList()
     }
@@ -127,6 +139,7 @@ class LauncherViewModel(
             _stopwatch.value = runner.stopwatch
             source.saveStopwatch(runner.stopwatch)
         }
+        result.hack?.let { _hack.value = it }
         val base = if (result.clear) emptyList() else _output.value
         _output.value = (base + result.lines).takeLast(MAX_OUTPUT_LINES)
     }

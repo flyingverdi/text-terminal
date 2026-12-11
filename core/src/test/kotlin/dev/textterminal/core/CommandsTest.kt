@@ -93,6 +93,13 @@ class CommandParserTest {
     }
 
     @Test
+    fun hackTakesAnOptionalTarget() {
+        assertEquals(Command.Hack(null), CommandParser.parse("hack"))
+        assertEquals(Command.Hack("NASA"), CommandParser.parse("HACK  NASA "))
+        assertEquals("", CommandParser.filterText("hack nasa"))
+    }
+
+    @Test
     fun appCommandWithoutTargetHasEmptyTarget() {
         assertEquals(Command.OnApp(AppVerb.REMOVE, ""), CommandParser.parse("rm"))
     }
@@ -512,6 +519,20 @@ class CommandRunnerTest {
         val r = runner.runOnTap("rm ", apps[2])
         assertEquals(listOf("uninstall Camera"), actions.calls)
         assertEquals("> rm Camera", texts(r)[0])
+    }
+
+    @Test
+    fun hackStartsTheJokeScreenAndTouchesNothing() {
+        val r = runner.run("hack nasa", apps)
+        assertEquals(listOf("> hack nasa", "hack: just kidding ;)"), texts(r))
+        val script = r.hack
+        assertTrue(script != null && script.first().text == "target: nasa")
+        assertTrue(actions.calls.isEmpty())
+    }
+
+    @Test
+    fun otherCommandsStartNoHack() {
+        assertEquals(null, runner.run("help", apps).hack)
     }
 
     @Test
