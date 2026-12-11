@@ -86,6 +86,9 @@ interface LauncherActions {
      */
     fun openSignal(section: SignalSection?): Boolean = false
 
+    /** Opens System Monitor on [section], or on all of it when null. False if it could not open. */
+    fun openSysMon(section: SysSection?): Boolean = false
+
     /** The phone's IR blaster, or null if it has none. */
     fun irInfo(): IrInfo? = null
 
@@ -173,6 +176,9 @@ sealed interface Command {
      */
     data class Signal(val section: SignalSection?) : Command
 
+    /** `sysmon` opens System Monitor; `sysmon batt` (or cpu, mem, disk, temp) on one part. */
+    data class SysMon(val section: SysSection?) : Command
+
     /** `ir ...`: the IR remote. */
     data class Ir(val action: IrAction) : Command
 
@@ -220,6 +226,10 @@ object CommandParser {
         if (word == "sigview") {
             if (rest.isEmpty()) return Command.Signal(null)
             return SignalSection.named(rest)?.let { Command.Signal(it) } ?: Command.Usage(SIGNAL_USAGE)
+        }
+        if (word == "sysmon") {
+            if (rest.isEmpty()) return Command.SysMon(null)
+            return SysSection.named(rest)?.let { Command.SysMon(it) } ?: Command.Usage(SYSMON_USAGE)
         }
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
         if (word == "icon" || word == "icons") return IconParser.parse(rest)
@@ -271,6 +281,7 @@ object CommandParser {
     }
 
     private const val SIGNAL_USAGE = "usage: sigview [cell|gps|wifi|bt]"
+    private const val SYSMON_USAGE = "usage: sysmon [cpu|mem|disk|temp|batt]"
 
     private const val TIMER_USAGE = "usage: timer 5m [label]"
 
@@ -466,6 +477,11 @@ class CommandRunner(
                 Result(listOf(echo))
             } else {
                 Result(listOf(echo, error("sigview: not available")))
+            }
+            is Command.SysMon -> if (actions.openSysMon(c.section)) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("sysmon: not available")))
             }
             is Command.Ir -> runIr(c.action, echo)
             is Command.Icon -> Result(listOf(echo) + runIcon(c.action))
@@ -680,6 +696,7 @@ class CommandRunner(
             "wallpaper  [plain]",
             "hack       [target]",
             "sigview    radio info",
+            "sysmon     cpu/mem/bat",
             "ir         remote",
             "icon       status bar",
             "settings   android",

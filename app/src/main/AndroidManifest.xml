@@ -106,6 +106,18 @@
             </intent-filter>
         </activity>
 
+        <!-- System Monitor (`sysmon`): CPU, memory, storage, temperatures, battery. -->
+        <activity
+            android:name=".SysMonActivity"
+            android:exported="true"
+            android:label="@string/system_monitor"
+            android:taskAffinity="dev.textterminal.launcher.sysmon">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!--
             IR Remote: an app-list entry for the `ir` command. The remote lives
             on the home screen, so this opens the launcher with `ir` run.
