@@ -88,8 +88,19 @@ class SignalScanner private constructor(private val context: Context) {
         if (users.isEmpty()) stop()
     }
 
-    /** Shown in the log line on the screen. */
-    fun setLog(log: LogStatus) = _snapshot.update { it.copy(log = log) }
+    /**
+     * Shown in the log line on the screen. A stopped log's "saved ..." note or
+     * error clears itself after [LOG_NOTE_MS], leaving just "tap to record".
+     */
+    fun setLog(log: LogStatus) {
+        _snapshot.update { it.copy(log = log) }
+        main.removeCallbacks(clearLogNote)
+        if (!log.recording && (log.file != null || log.error != null)) main.postDelayed(clearLogNote, LOG_NOTE_MS)
+    }
+
+    private val clearLogNote = Runnable {
+        _snapshot.update { if (it.log.recording) it else it.copy(log = LogStatus()) }
+    }
 
     private fun units() = Units.forCountry(Locale.getDefault().country)
 
@@ -412,6 +423,9 @@ class SignalScanner private constructor(private val context: Context) {
             instance ?: synchronized(this) { instance ?: SignalScanner(context.applicationContext).also { instance = it } }
 
         const val SAMPLE_MS = 5_000L
+
+        /** How long the "saved ..." note or error stays after a log stops. */
+        const val LOG_NOTE_MS = 15_000L
         const val MAX_HANDOFFS = 50
         const val CELL_POLL_MS = 5_000L
         const val WIFI_SCAN_MS = 30_000L
