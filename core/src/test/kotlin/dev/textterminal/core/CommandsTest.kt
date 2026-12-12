@@ -306,7 +306,7 @@ class ResolveAppTest {
 class CommandRunnerTest {
     private val actions = FakeActions()
     private var now = 0L
-    private val runner = CommandRunner(actions) { now }
+    private val runner = CommandRunner(actions, today = { java.time.LocalDate.of(2026, 12, 8) }) { now }
 
     private fun texts(r: CommandRunner.Result) = r.lines.map { it.text }
 
@@ -319,7 +319,7 @@ class CommandRunnerTest {
 
     @Test
     fun addSearchesTheStore() {
-        assertEquals(listOf("> add signal", "add: searching for 'signal'"), texts(runner.run("add signal", apps)))
+        assertEquals(listOf("> add signal", "add: finding 'signal'"), texts(runner.run("add signal", apps)))
         assertEquals(listOf("> add"), texts(runner.run("add", apps)))
         assertEquals(listOf("store signal", "store null"), actions.calls)
     }
@@ -327,13 +327,13 @@ class CommandRunnerTest {
     @Test
     fun addWithNoStoreSaysSo() {
         actions.hasStore = false
-        assertEquals(listOf("> add signal", "add: no app store or browser"), texts(runner.run("add signal", apps)))
+        assertEquals(listOf("> add signal", "add: no app store"), texts(runner.run("add signal", apps)))
     }
 
     @Test
     fun searchWithNoMatchPrintsAnError() {
         val r = runner.run("xyz", apps)
-        assertEquals(listOf("> xyz", "no app matches 'xyz'"), texts(r))
+        assertEquals(listOf("> xyz", "no app 'xyz'"), texts(r))
         assertEquals(OutputLine.Kind.ERROR, r.lines[1].kind)
         assertTrue(actions.calls.isEmpty())
     }
@@ -348,14 +348,14 @@ class CommandRunnerTest {
     fun rmAsksAndroidToUninstall() {
         val r = runner.run("rm calc", apps)
         assertEquals(listOf("uninstall Calculator"), actions.calls)
-        assertEquals(listOf("> rm calc", "rm: asked Android to remove 'Calculator', confirm on screen"), texts(r))
+        assertEquals(listOf("> rm calc", "rm: removing", "  Calculator", "confirm on screen"), texts(r))
     }
 
     @Test
     fun rmRefusesSystemApps() {
         val r = runner.run("rm phone", apps)
         assertTrue(actions.calls.isEmpty())
-        assertEquals("rm: cannot remove 'Phone': system app", texts(r).last())
+        assertEquals("rm: can't, system app", texts(r).last())
         assertEquals(OutputLine.Kind.ERROR, r.lines.last().kind)
     }
 
@@ -363,18 +363,18 @@ class CommandRunnerTest {
     fun rmWithSeveralMatchesListsThemAndDoesNothing() {
         val r = runner.run("rm cam", apps)
         assertTrue(actions.calls.isEmpty())
-        assertEquals("rm: 'cam' matches 2 apps: Camera, Bandcamp", texts(r)[1])
+        assertEquals(listOf("rm: 2 apps match", "  Camera, Bandcamp"), texts(r).subList(1, 3))
     }
 
     @Test
     fun rmWithoutNameExplainsUsage() {
         val r = runner.run("rm", apps)
-        assertEquals("rm: missing app name (try: rm camera)", texts(r)[1])
+        assertEquals("rm: which app?", texts(r)[1])
     }
 
     @Test
     fun rmWithUnknownName() {
-        assertEquals("rm: no app matches 'xyz'", texts(runner.run("rm xyz", apps))[1])
+        assertEquals("rm: no app 'xyz'", texts(runner.run("rm xyz", apps))[1])
     }
 
     @Test
@@ -400,7 +400,7 @@ class CommandRunnerTest {
     @Test
     fun flashlightMissing() {
         actions.torch = null
-        assertEquals("flashlight: not available", texts(runner.run("flashlight", apps)).last())
+        assertEquals("flashlight: none", texts(runner.run("flashlight", apps)).last())
     }
 
     @Test
@@ -420,7 +420,7 @@ class CommandRunnerTest {
     fun brightnessExplainsTheOneTimePermission() {
         actions.needsPermission = true
         val r = runner.run("brightness 20", apps)
-        assertEquals(listOf("> brightness 20", "brightness: allow 'Modify system settings',", "then run it again"), texts(r))
+        assertEquals(listOf("> brightness 20", "brightness: allow", "Modify system settings", "then run it again"), texts(r))
         assertEquals(OutputLine.Kind.ERROR, r.lines[1].kind)
     }
 
@@ -434,7 +434,7 @@ class CommandRunnerTest {
     @Test
     fun ringerExplainsDoNotDisturbAccess() {
         actions.needsPermission = true
-        assertEquals("ringer: allow Do Not Disturb access,", texts(runner.run("silence", apps))[1])
+        assertEquals("ringer: allow Do Not", texts(runner.run("silence", apps))[1])
     }
 
     @Test
@@ -447,7 +447,7 @@ class CommandRunnerTest {
     @Test
     fun ledsShowsStatus() {
         val r = runner.run("leds", apps)
-        assertEquals(listOf("> leds", "always on   off", "brightness  10", "'leds settings' to change"), texts(r))
+        assertEquals(listOf("> leds", "always on   off", "brightness  10", "'leds settings' edits"), texts(r))
     }
 
     @Test
@@ -459,15 +459,15 @@ class CommandRunnerTest {
     @Test
     fun ledsOnAPhoneWithoutThem() {
         actions.leds = null
-        assertEquals("leds: no LED settings on this phone", texts(runner.run("leds", apps)).last())
-        assertEquals("leds: no LED settings on this phone", texts(runner.run("leds settings", apps)).last())
+        assertEquals("leds: none on phone", texts(runner.run("leds", apps)).last())
+        assertEquals("leds: none on phone", texts(runner.run("leds settings", apps)).last())
     }
 
     @Test
     fun timerStartsInTheClockApp() {
         val r = runner.run("timer 1h30m pasta", apps)
         assertEquals(listOf("timer 5400 pasta"), actions.calls)
-        assertEquals("timer: 1h 30m (pasta) started", texts(r).last())
+        assertEquals("timer: 1h 30m (pasta)", texts(r).last())
     }
 
     @Test
@@ -491,30 +491,30 @@ class CommandRunnerTest {
 
     @Test
     fun stopwatchStartLapStopReset() {
-        assertEquals("stopwatch: 0:00.0 (sw start)", texts(runner.run("sw", apps)).last())
-        assertEquals("stopwatch: started", texts(runner.run("sw start", apps)).last())
+        assertEquals("sw: 0:00.0 (sw start)", texts(runner.run("sw", apps)).last())
+        assertEquals("sw: started", texts(runner.run("sw start", apps)).last())
         now = 61_500
         assertEquals("  lap 1  1:01.5", texts(runner.run("sw lap", apps)).last())
         now = 90_000
-        assertEquals("stopwatch: 1:30.0", texts(runner.run("stopwatch stop", apps)).last())
+        assertEquals("sw: 1:30.0", texts(runner.run("stopwatch stop", apps)).last())
         now = 500_000
-        assertEquals(listOf("> sw", "stopwatch: 1:30.0 stopped", "  lap 1  1:01.5"), texts(runner.run("sw", apps)))
-        assertEquals("stopwatch: reset", texts(runner.run("sw reset", apps)).last())
+        assertEquals(listOf("> sw", "sw: 1:30.0 stopped", "  lap 1  1:01.5"), texts(runner.run("sw", apps)))
+        assertEquals("sw: reset", texts(runner.run("sw reset", apps)).last())
         assertTrue(runner.stopwatch.isReset)
     }
 
     @Test
     fun stopwatchMisuse() {
-        assertEquals("stopwatch: not running", texts(runner.run("sw lap", apps)).last())
-        assertEquals("stopwatch: not running", texts(runner.run("sw stop", apps)).last())
+        assertEquals("sw: not running", texts(runner.run("sw lap", apps)).last())
+        assertEquals("sw: not running", texts(runner.run("sw stop", apps)).last())
         runner.run("sw start", apps)
-        assertEquals("stopwatch: already running", texts(runner.run("sw start", apps)).last())
-        assertEquals("usage: sw [start|stop|lap|reset]", texts(runner.run("sw fast", apps)).last())
+        assertEquals("sw: already running", texts(runner.run("sw start", apps)).last())
+        assertEquals(listOf("usage: sw [start|stop|", "  lap|reset]"), texts(runner.run("sw fast", apps)).drop(1))
     }
 
     @Test
     fun alarmShowsTheNextOne() {
-        assertEquals(listOf("> alarm", "next: Thu 12/10 06:30 AM", "'alarm list' to see all"), texts(runner.run("alarm", apps)))
+        assertEquals(listOf("> alarm", "next: 6:30 AM Thu", "'alarm list' for all"), texts(runner.run("alarm", apps)))
         actions.next = null
         assertEquals("alarm: none set", texts(runner.run("alarm", apps))[1])
     }
@@ -524,12 +524,12 @@ class CommandRunnerTest {
         val r = runner.run("alarm 6:30am weekdays Work out", apps)
         val days = java.time.DayOfWeek.entries.take(5).toSet()
         assertEquals(listOf("set ${AlarmSpec(6, 30, days, "Work out")}"), actions.calls)
-        assertEquals("alarm: 06:30 AM weekdays (Work out)", texts(r).last())
+        assertEquals(listOf("alarm: 6:30 AM", "  weekdays (Work out)"), texts(r).takeLast(2))
     }
 
     @Test
     fun alarmOnceByDefault() {
-        assertEquals("alarm: 09:00 PM once", texts(runner.run("alarm 9pm", apps)).last())
+        assertEquals("alarm: 9:00 PM once", texts(runner.run("alarm 9pm", apps)).last())
     }
 
     @Test
@@ -552,15 +552,15 @@ class CommandRunnerTest {
     @Test
     fun weatherCommand() {
         assertEquals("weather: loading", texts(runner.run("weather", apps)).last())
-        actions.weatherProblem = "weather: allow location"
-        assertEquals("weather: allow location", texts(runner.run("weather", apps)).last())
+        actions.weatherProblem = "weather: offline"
+        assertEquals("weather: offline", texts(runner.run("weather", apps)).last())
         actions.weatherProblem = null
         actions.weather = Weather(34.0, 62, 2, true, 8.0, 45.0, 40, 0.02, PrecipType.RAIN, Units.IMPERIAL, java.time.LocalDateTime.of(2026, 12, 9, 23, 5))
         val r = runner.run("weather", apps)
         assertEquals("now      34°F", texts(r)[1])
         runner.run("weather refresh", apps)
         assertEquals(listOf("refresh weather"), actions.calls)
-        assertEquals("usage: weather [refresh]", texts(runner.run("weather tomorrow", apps)).last())
+        assertEquals(listOf("usage: weather", "  [refresh]"), texts(runner.run("weather tomorrow", apps)).drop(1))
     }
 
     @Test
@@ -618,7 +618,7 @@ class CommandRunnerTest {
         assertEquals(listOf("> sensors"), texts(runner.run("sensors", apps)))
         assertEquals(listOf("> sensors imu"), texts(runner.run("sensors imu", apps)))
         assertEquals(listOf("sensors null", "sensors MOTION"), actions.calls)
-        assertEquals("usage: sensors [lvl|imu|mag|env]", texts(runner.run("sensors gps", apps)).last())
+        assertEquals(listOf("usage: sensors", "  [lvl|imu|mag|env]"), texts(runner.run("sensors gps", apps)).drop(1))
         actions.hasSensors = false
         assertEquals("sensors: not available", texts(runner.run("sensors", apps)).last())
     }
@@ -628,7 +628,7 @@ class CommandRunnerTest {
         assertEquals(listOf("> blescan"), texts(runner.run("blescan", apps)))
         assertEquals(listOf("> blescan trackers"), texts(runner.run("blescan trackers", apps)))
         assertEquals(listOf("ble false", "ble true"), actions.calls)
-        assertEquals("usage: blescan [trackers]", texts(runner.run("blescan wifi", apps)).last())
+        assertEquals(listOf("usage: blescan", "  [trackers]"), texts(runner.run("blescan wifi", apps)).drop(1))
         actions.hasBle = false
         assertEquals("blescan: not available", texts(runner.run("blescan", apps)).last())
     }
@@ -638,7 +638,7 @@ class CommandRunnerTest {
         assertEquals(listOf("> sigview"), texts(runner.run("sigview", apps)))
         assertEquals(listOf("> sigview bt"), texts(runner.run("sigview bt", apps)))
         assertEquals(listOf("signal null", "signal BLUETOOTH"), actions.calls)
-        assertEquals("usage: sigview [cell|gps|wifi|bt]", texts(runner.run("sigview am", apps)).last())
+        assertEquals(listOf("usage: sigview", "  [cell|gps|wifi|bt]"), texts(runner.run("sigview am", apps)).drop(1))
         actions.hasSignal = false
         assertEquals("sigview: not available", texts(runner.run("sigview", apps)).last())
     }
@@ -657,7 +657,7 @@ class CommandRunnerTest {
         assertEquals(listOf("> sysmon"), texts(runner.run("sysmon", apps)))
         assertEquals(listOf("> sysmon cpu"), texts(runner.run("sysmon cpu", apps)))
         assertEquals(listOf("sysmon null", "sysmon CPU"), actions.calls)
-        assertEquals("usage: sysmon [cpu|mem|disk|temp|batt]", texts(runner.run("sysmon gpu", apps)).last())
+        assertEquals(listOf("usage: sysmon [cpu|", "  mem|disk|temp|batt]"), texts(runner.run("sysmon gpu", apps)).drop(1))
         assertEquals(Command.Search("top"), CommandParser.parse("top"))
         actions.hasSysMon = false
         assertEquals("sysmon: not available", texts(runner.run("sysmon", apps)).last())
@@ -715,8 +715,8 @@ class IconCommandTest {
     fun withoutTheGrantItPrintsTheAdbCommand() {
         actions.canWriteIcons = false
         val lines = texts("icon hide wifi")
-        assertTrue(lines.last().startsWith("adb shell pm grant dev.textterminal.launcher "))
-        assertTrue(lines.last().endsWith("WRITE_SECURE_SETTINGS"))
+        assertEquals(listOf("adb shell pm grant", "dev.textterminal.", "launcher", "android.permission.", "WRITE_SECURE_SETTINGS"), lines.takeLast(5))
+        lines.forEach { assertTrue(it.length <= PromptText.WIDTH, "too wide: $it") }
         assertEquals(setOf("rotate", "headset"), actions.hiddenIcons)
     }
 

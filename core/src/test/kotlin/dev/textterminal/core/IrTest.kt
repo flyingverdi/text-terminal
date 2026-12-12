@@ -335,7 +335,7 @@ class IrCommandTest {
     @Test
     fun saysWhyNothingWasSent() {
         assertEquals(listOf("> ir tv power", "ir: no remote 'tv'", "'ir' lists them"), texts(run("ir tv power")))
-        assertEquals(listOf("> ir lg input", "ir: no button 'input'", "'ir show lg' lists them"), texts(run("ir lg input")))
+        assertEquals(listOf("> ir lg input", "ir: no button 'input'", "see 'ir show lg'"), texts(run("ir lg input")))
         fake.blaster = IrInfo(listOf(30_000..38_000))
         assertEquals("ir: 40 kHz unsupported", texts(run("ir sony power"))[1])
         fake.blaster = IrInfo(emptyList())
