@@ -89,6 +89,9 @@ interface LauncherActions {
     /** Opens System Monitor on [section], or on all of it when null. False if it could not open. */
     fun openSysMon(section: SysSection?): Boolean = false
 
+    /** Opens BLE Scanner, on its tracker list when [trackersOnly]. False if it could not open. */
+    fun openBle(trackersOnly: Boolean): Boolean = false
+
     /**
      * Opens Network Tools on [tab] (all tabs when null), running it on
      * [host] when given. False if it could not open.
@@ -185,6 +188,9 @@ sealed interface Command {
     /** `sysmon` opens System Monitor; `sysmon batt` (or cpu, mem, disk, temp) on one part. */
     data class SysMon(val section: SysSection?) : Command
 
+    /** `blescan` opens BLE Scanner; `blescan trackers` opens it on the tracker detector. */
+    data class Ble(val trackersOnly: Boolean) : Command
+
     /** `nettools`, `nettools ping 1.1.1.1`, `nettools lan`: the Network Tools app. */
     data class NetTools(val tab: NetTab?, val host: String?) : Command
 
@@ -239,6 +245,13 @@ object CommandParser {
         if (word == "sysmon") {
             if (rest.isEmpty()) return Command.SysMon(null)
             return SysSection.named(rest)?.let { Command.SysMon(it) } ?: Command.Usage(SYSMON_USAGE)
+        }
+        if (word == "blescan") {
+            return when (rest.lowercase()) {
+                "" -> Command.Ble(trackersOnly = false)
+                "trackers", "tracker", "trk", "tags" -> Command.Ble(trackersOnly = true)
+                else -> Command.Usage("usage: blescan [trackers]")
+            }
         }
         if (word == "nettools") return parseNetTools(rest)
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
@@ -502,6 +515,11 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("sysmon: not available")))
             }
+            is Command.Ble -> if (actions.openBle(c.trackersOnly)) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("blescan: not available")))
+            }
             is Command.NetTools -> if (actions.openNetTools(c.tab, c.host)) {
                 Result(listOf(echo))
             } else {
@@ -721,6 +739,7 @@ class CommandRunner(
             "hack       [target]",
             "sigview    radio info",
             "sysmon     cpu/mem/bat",
+            "blescan    [trackers]",
             "nettools   ping, dns",
             "ir         remote",
             "icon       status bar",

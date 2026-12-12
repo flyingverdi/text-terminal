@@ -120,6 +120,9 @@ class LauncherAppsSource(private val context: Context) : AppSource {
     override fun openSysMon(section: SysSection?): Boolean =
         tryStart(SysMonActivity.intent(context, section))
 
+    override fun openBle(trackersOnly: Boolean): Boolean =
+        tryStart(BleActivity.intent(context, trackersOnly))
+
     override fun openNetTools(tab: NetTab?, host: String?): Boolean =
         tryStart(NetActivity.intent(context, tab, host))
 
