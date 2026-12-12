@@ -473,19 +473,32 @@ object RadarFormat {
         return fit(s)
     }
 
-    /** `  B738 G-EUPA       trk 275`: type and registration, then which way it's heading. */
-    private fun subRow(c: Contact): String {
+    /**
+     * `  Ryanair  Boeing 737-800`: the airline (from the callsign) and the
+     * aircraft in words. A private flight shows its aircraft and registration.
+     */
+    fun subRow(c: Contact): String {
         val a = c.aircraft
-        val left = "  " + listOfNotNull(a.type, a.registration?.takeIf { it != a.name }).joinToString(" ")
-        val right = a.track?.let { "trk %03d".format(Locale.US, it.roundToInt() % 360) } ?: ""
-        if (left.isBlank() && right.isEmpty()) return ""
-        return if (left.length + right.length + 1 <= WIDTH) left.padEnd(WIDTH - right.length) + right else left
+        val airline = AircraftNames.airline(a.callsign)
+        val room = WIDTH - 2 - (airline?.let { it.length + 2 } ?: 0)
+        val plane = AircraftNames.aircraftText(a.type, a.description, room)
+        val parts = if (airline != null) {
+            listOfNotNull(airline, plane)
+        } else {
+            val reg = a.registration?.takeIf { it != a.name }
+            listOfNotNull(plane, reg?.takeIf { (plane?.length ?: 0) + it.length + 4 <= WIDTH })
+        }
+        if (parts.isEmpty()) return ""
+        return fit("  " + parts.joinToString("  "))
     }
 
     private fun details(c: Contact): List<String> {
         val a = c.aircraft
         val out = mutableListOf<String>()
-        a.description?.let { out += "  $it" }
+        // The feed's description, unless the line under the callsign already says it.
+        a.description?.takeUnless { AircraftNames.titleCase(it) in subRow(c) }?.let { out += "  $it" }
+        val trk = a.track?.let { "trk %03d".format(Locale.US, it.roundToInt() % 360) }
+        out += "  " + listOfNotNull(a.type, a.registration?.let { "reg $it" }, trk).joinToString("  ")
         val vs = a.vertRateFpm?.let { (if (it > 0) "+" else "") + "$it fpm" }
         out += "  " + listOfNotNull(a.altFt?.let { "$it ft" } ?: if (a.onGround) "on ground" else null, vs).joinToString("  ")
         out += "  " + listOfNotNull(a.squawk?.let { "sq $it" }, "hex ${a.hex.uppercase()}", a.category?.let { "cat $it" }).joinToString(" ")

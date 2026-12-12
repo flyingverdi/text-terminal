@@ -139,7 +139,7 @@ class RadarTest {
         assertTrue("-- map 25nm " in text && "-- aircraft " in text)
         assertTrue(" + you  rings 12.5/25nm" in text, text)
         assertTrue(RadarFormat.COLUMNS in text)
-        assertTrue("  BOEING 737-800" in text, "expanded details")
+        assertTrue("  B738  reg EI-DCL  trk 090" in text, "expanded details")
     }
 
     @Test
@@ -229,6 +229,36 @@ class RadarTest {
         assertTrue("1 RYR12AB   35k  451  6.0 N" in text)
         assertTrue(" + you  rings 12.5/25nm" in text)
         val open = RadarFormat.lines(ui, 25, 0, setOf(RadarView.LIST), setOf("4ca7b5")).map { it.text }
-        assertTrue("  BOEING 737-800" in open)
+        assertTrue("  B738  reg EI-DCL" in open)
+        assertTrue("  Ryanair  Boeing 737-800" in open)
+    }
+
+    @Test
+    fun airlineAndAircraftNames() {
+        assertEquals("United", AircraftNames.airline("UAL1234"))
+        assertEquals("Southwest", AircraftNames.airline("swa42"))
+        assertEquals("British Airways", AircraftNames.airline("BAW9"))
+        assertNull(AircraftNames.airline("N123AB"), "private: a registration")
+        assertNull(AircraftNames.airline("UALX"))
+        assertNull(AircraftNames.airline("ZZZ123"))
+        assertEquals("Boeing 737 MAX 8", AircraftNames.aircraftText("B38M", null, 26))
+        assertEquals("737 MAX 8", AircraftNames.aircraftText("B38M", null, 12), "maker dropped when short of room")
+        assertEquals("Odd Plane X1", AircraftNames.aircraftText("ZZZZ", "ODD PLANE X1", 26), "feed's description")
+        assertEquals("ZZZZ", AircraftNames.aircraftText("ZZZZ", null, 26))
+        assertNull(AircraftNames.aircraftText(null, null, 26))
+    }
+
+    @Test
+    fun subRowsNameTheAirlineAndAircraft() {
+        val cs = RadarFormat.contacts(home, AdsbFeed.parse(feed), 25).associateBy { it.aircraft.hex }
+        assertEquals("  Ryanair  Boeing 737-800", RadarFormat.subRow(cs.getValue("4ca7b5")))
+        assertEquals("  British Airways  777-300ER", RadarFormat.subRow(cs.getValue("400f01")), "maker dropped to fit")
+        assertEquals("", RadarFormat.subRow(cs.getValue("2a1b3c")), "nothing known")
+        val private = RadarFormat.contacts(home, listOf(Aircraft("a1", 51.48, -0.45, callsign = "N512SR", registration = "N512SR", type = "SR22")), 25)
+        assertEquals("  Cirrus SR22", RadarFormat.subRow(private.single()))
+        val charter = RadarFormat.contacts(home, listOf(Aircraft("a2", 51.48, -0.45, callsign = "XYZ1", registration = "N1", type = "C172")), 25)
+        assertEquals("  Cessna 172  N1", RadarFormat.subRow(charter.single()))
+        val all = RadarFormat.contacts(home, AdsbFeed.parse(feed), 25).map { RadarFormat.subRow(it) }
+        all.forEach { assertTrue(it.length <= RadarFormat.WIDTH, "too wide: '$it'") }
     }
 }
