@@ -76,6 +76,11 @@ Type at the `>` prompt. Anything that isn't a command filters the list, and Ente
 `<app>` can be part of a name. If it matches several apps, nothing happens and the matches are listed.
 Type a command and a space, then tap an app to run it on that app (for example `rm ` then tap Camera).
 
+Command output clears itself so it never stays on the home screen: errors after 4 seconds (or as soon as you type),
+other replies after 6 seconds plus about a second per extra line, up to 30 seconds for `help`. Typing keeps
+non-error output up (the countdown restarts with each key), so help stays while you type a command.
+The IR remote's status line and Signal Viewer's "saved" note after a log stops clear themselves too.
+
 ## Lock and home screen
 
 `wallpaper` draws two wallpapers at the screen's size and sets them, replacing the current ones

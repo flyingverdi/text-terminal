@@ -91,8 +91,8 @@ class LauncherScreenTest {
             AppEntry("Phone", "p.Phone", "Main", removable = false),
     )
 
-    private fun show(weather: WeatherSource? = null, errorLingerMs: Long = 60_000): LauncherViewModel {
-        val viewModel = LauncherViewModel(source, io = Dispatchers.Unconfined, weatherSource = weather, errorLingerMs = errorLingerMs)
+    private fun show(weather: WeatherSource? = null, lingerMs: Long = 60_000): LauncherViewModel {
+        val viewModel = LauncherViewModel(source, io = Dispatchers.Unconfined, weatherSource = weather, lingerMs = { lingerMs })
         rule.setContent {
             TerminalTheme {
                 LauncherRoute(viewModel, now = LocalDateTime.of(2026, 12, 9, 23, 7), onLongPress = {})
@@ -375,9 +375,20 @@ class LauncherScreenTest {
 
     @Test
     fun anErrorClearsItselfAfterAFewSeconds() {
-        show(errorLingerMs = 300)
+        show(lingerMs = 300)
         type("rm cam")
         enter()
+        rule.waitUntil(timeoutMillis = 5_000) {
+            rule.onAllNodesWithTag(Tags.OUTPUT).fetchSemanticsNodes().isEmpty()
+        }
+    }
+
+    @Test
+    fun helpClearsItselfToo() {
+        show(lingerMs = 300)
+        type("help")
+        enter()
+        rule.onNodeWithText(CommandRunner.HELP.last()).assertIsDisplayed()
         rule.waitUntil(timeoutMillis = 5_000) {
             rule.onAllNodesWithTag(Tags.OUTPUT).fetchSemanticsNodes().isEmpty()
         }
