@@ -48,6 +48,15 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <!--
+        sigview's walk/drive log keeps the radios listening with the screen
+        off, as a location foreground service with a notification to stop it.
+        Its CSV goes to Download/ through MediaStore, which needs no permission.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!--
         scope: Audio Scope listens to the microphone, only while its screen is
         visible. Asked for the first time it opens. Nothing is recorded to disk.
     -->
@@ -115,6 +124,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".SignalLogService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
 
         <!--
             Audio Scope (`scope`): microphone spectrum analyser and dB meter.
