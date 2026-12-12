@@ -86,6 +86,9 @@ interface LauncherActions {
      */
     fun openSignal(section: SignalSection?): Boolean = false
 
+    /** Opens NFC Reader. False if it could not open. */
+    fun openNfc(): Boolean = false
+
     /** Opens System Monitor on [section], or on all of it when null. False if it could not open. */
     fun openSysMon(section: SysSection?): Boolean = false
 
@@ -194,6 +197,9 @@ sealed interface Command {
      */
     data class Signal(val section: SignalSection?) : Command
 
+    /** `nfcview`: NFC Reader. Not `nfc`, so an app with NFC in its name still comes up. */
+    data object Nfc : Command
+
     /** `sysmon` opens System Monitor; `sysmon batt` (or cpu, mem, disk, temp) on one part. */
     data class SysMon(val section: SysSection?) : Command
 
@@ -260,6 +266,7 @@ object CommandParser {
             if (rest.isEmpty()) return Command.Signal(null)
             return SignalSection.named(rest)?.let { Command.Signal(it) } ?: Command.Usage(SIGNAL_USAGE)
         }
+        if (word == "nfcview") return if (rest.isEmpty()) Command.Nfc else Command.Usage("usage: nfcview")
         if (word == "sysmon") {
             if (rest.isEmpty()) return Command.SysMon(null)
             return SysSection.named(rest)?.let { Command.SysMon(it) } ?: Command.Usage(SYSMON_USAGE)
@@ -540,6 +547,11 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("sigview: not available")))
             }
+            Command.Nfc -> if (actions.openNfc()) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("nfcview: not available")))
+            }
             is Command.SysMon -> if (actions.openSysMon(c.section)) {
                 Result(listOf(echo))
             } else {
@@ -783,6 +795,7 @@ class CommandRunner(
             "wallpaper  [plain]",
             "hack       [target]",
             "sigview    radio info",
+            "nfcview    read a tag",
             "sysmon     cpu/mem/bat",
             "scope      audio scope",
             "sensors    tilt+motion",

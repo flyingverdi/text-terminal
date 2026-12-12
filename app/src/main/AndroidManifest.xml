@@ -70,6 +70,10 @@
     <uses-permission android:name="android.permission.TRANSMIT_IR" />
     <uses-feature android:name="android.hardware.consumerir" android:required="false" />
 
+    <!-- nfcview: reads NFC cards and tags while NFC Reader is open. Granted at install. -->
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+
     <!-- Needed on Android 11+ to see every app that has a launcher icon. -->
     <queries>
         <!-- Unihertz's LED settings app, opened by `leds settings`. -->
@@ -166,6 +170,22 @@
             android:exported="true"
             android:label="@string/sensor_viewer"
             android:taskAffinity="dev.textterminal.launcher.sensorviewer">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            NFC Reader (`nfcview`): tap a card or tag to see its type, ID and data.
+            Listed as its own app, in its own task, like Signal Viewer.
+        -->
+        <activity
+            android:name=".NfcActivity"
+            android:exported="true"
+            android:label="@string/nfc_reader"
+            android:launchMode="singleTop"
+            android:taskAffinity="dev.textterminal.launcher.nfcreader">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

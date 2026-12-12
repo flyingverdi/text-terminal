@@ -119,6 +119,7 @@ class LauncherAppsSource(private val context: Context) : AppSource {
     override fun openSignal(section: SignalSection?): Boolean =
         tryStart(SignalActivity.intent(context, section))
 
+    override fun openNfc(): Boolean = tryStart(NfcActivity.intent(context))
     override fun openSysMon(section: SysSection?): Boolean =
         tryStart(SysMonActivity.intent(context, section))
 

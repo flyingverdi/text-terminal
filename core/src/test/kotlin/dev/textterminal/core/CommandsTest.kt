@@ -75,6 +75,8 @@ private class FakeActions : LauncherActions {
     var hasSensors = true
     override fun openSensors(section: SensorSection?): Boolean { if (hasSensors) calls += "sensors $section"; return hasSensors }
 
+    var hasNfc = true
+    override fun openNfc(): Boolean { if (hasNfc) calls += "nfc"; return hasNfc }
     var hasSysMon = true
     override fun openSysMon(section: SysSection?): Boolean { if (hasSysMon) calls += "sysmon $section"; return hasSysMon }
 
@@ -133,6 +135,15 @@ class CommandParserTest {
         assertEquals(Command.Signal(SignalSection.BLUETOOTH), CommandParser.parse("sigview bluetooth"))
         assertIs<Command.Usage>(CommandParser.parse("sigview fm"))
         assertEquals("", CommandParser.filterText("sigview wifi"))
+    }
+
+    @Test
+    fun nfcviewOpensNfcReaderButNfcIsASearch() {
+        assertEquals(Command.Nfc, CommandParser.parse("nfcview"))
+        assertEquals(Command.Nfc, CommandParser.parse("NFCVIEW"))
+        assertIs<Command.Usage>(CommandParser.parse("nfcview now"))
+        assertEquals(Command.Search("nfc"), CommandParser.parse("nfc"))
+        assertEquals("", CommandParser.filterText("nfcview"))
     }
 
     @Test
@@ -630,6 +641,14 @@ class CommandRunnerTest {
         assertEquals("usage: sigview [cell|gps|wifi|bt]", texts(runner.run("sigview am", apps)).last())
         actions.hasSignal = false
         assertEquals("sigview: not available", texts(runner.run("sigview", apps)).last())
+    }
+
+    @Test
+    fun nfcviewOpensNfcReader() {
+        assertEquals(listOf("> nfcview"), texts(runner.run("nfcview", apps)))
+        assertEquals(listOf("nfc"), actions.calls)
+        actions.hasNfc = false
+        assertEquals("nfcview: not available", texts(runner.run("nfcview", apps)).last())
     }
 
     @Test
