@@ -64,6 +64,8 @@ class PromptTextTest {
         override fun transmitIr(signal: IrSignal) = ok
         override fun hiddenStatusIcons(): Set<String>? = if (ok) setOf("alarm_clock", "volume") else null
         override fun setHiddenStatusIcons(slots: Set<String>?) = ok
+        override fun appVersion() = "1.0.0"
+        override fun lastCrash() = if (ok) CrashReportTest.SAMPLE else null
     }
 
     @Test
@@ -79,6 +81,7 @@ class PromptTextTest {
             "scope", "sensors", "sensors x", "blescan", "blescan x", "nettools", "nettools x", "nettools ip 1.1.1.1", "sky", "sky x",
             "ir", "ir help", "ir x", "ir tv", "ir tv power", "ir tv zz", "ir show tv", "ir heli", "ir add", "ir add tv power nec 04 08", "ir add tv power zz", "ir rm tv", "ir rm foo", "ir rm", "ir show",
             "icon", "icon help", "icon names", "icon reset", "icon hide alarm", "icon show wifi", "icon x", "icon hide",
+            "about", "crash", "crash clear", "crash x",
             "help", "clear",
         )
         val bad = mutableListOf<String>()

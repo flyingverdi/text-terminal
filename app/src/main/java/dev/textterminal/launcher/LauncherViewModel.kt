@@ -7,6 +7,7 @@ import dev.textterminal.core.AppFilter
 import dev.textterminal.core.AppSorter
 import dev.textterminal.core.CommandParser
 import dev.textterminal.core.CommandRunner
+import dev.textterminal.core.CrashReport
 import dev.textterminal.core.HackLine
 import dev.textterminal.core.IrRemote
 import dev.textterminal.core.SymaChannel
@@ -254,6 +255,14 @@ class LauncherViewModel(
         }
     }
 
+    init {
+        // After a crash, say so once; `crash` shows what happened.
+        if (source.takeCrashNotice()) {
+            _output.value = CrashReport.NOTICE.map { OutputLine(it, OutputLine.Kind.ERROR) }
+            startLinger()
+        }
+    }
+
     override fun onCleared() {
         unwatch()
     }
@@ -264,7 +273,7 @@ class LauncherViewModel(
         /** Shown under the clock until location is allowed; tapping it asks. Fits the screen. */
         const val NEEDS_LOCATION = "weather: tap to allow"
 
-        /** Enough for the help text plus its echo line. */
-        const val MAX_OUTPUT_LINES = 24
+        /** Enough for the help text plus its echo line, with room to grow. */
+        const val MAX_OUTPUT_LINES = 48
     }
 }
