@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -137,6 +138,11 @@ class LauncherViewModel(
     val visibleApps: StateFlow<List<AppEntry>> =
         combine(allApps, query) { apps, q -> AppFilter.filter(apps, CommandParser.filterText(q)) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** `= 14` while the prompt holds a sum such as `2+3*4`, else null. */
+    val calcPreview: StateFlow<String?> =
+        query.map { runner.calcPreview(it) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val unwatch = source.watch { refresh() }
 

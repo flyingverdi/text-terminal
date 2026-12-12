@@ -80,6 +80,7 @@ fun LauncherScreen(
     output: List<OutputLine>,
     now: LocalDateTime,
     stopwatchLine: String? = null,
+    calcPreview: String? = null,
     weather: LauncherViewModel.WeatherUi = LauncherViewModel.WeatherUi(),
     onWeatherTap: () -> Unit = {},
     onQueryChange: (String) -> Unit,
@@ -105,12 +106,22 @@ fun LauncherScreen(
         if (stopwatchLine != null) {
             Text(stopwatchLine, style = TerminalText, color = Gotham.green, modifier = Modifier.testTag(Tags.STOPWATCH))
         }
+        val noMatch = apps.isEmpty() && filter.isNotBlank()
         Text(
-            text = if (apps.isEmpty() && filter.isNotBlank()) "# no match for '${filter.trim()}'" else "# ${apps.size} apps",
+            // While a sum is typed, its answer takes the place of the app count.
+            text = when {
+                calcPreview != null -> "# $calcPreview"
+                noMatch -> "# no match for '${filter.trim()}'"
+                else -> "# ${apps.size} apps"
+            },
             style = TerminalText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            color = if (apps.isEmpty() && filter.isNotBlank()) Gotham.red else Gotham.comment,
+            color = when {
+                calcPreview != null -> Gotham.green
+                noMatch -> Gotham.red
+                else -> Gotham.comment
+            },
             modifier = Modifier.padding(bottom = 6.dp).testTag(Tags.COUNT),
         )
 

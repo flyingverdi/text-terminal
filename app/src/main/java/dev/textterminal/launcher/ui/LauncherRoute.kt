@@ -33,6 +33,7 @@ fun LauncherRoute(
     val context = LocalContext.current
     val apps by viewModel.visibleApps.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
+    val calcPreview by viewModel.calcPreview.collectAsStateWithLifecycle()
     val output by viewModel.output.collectAsStateWithLifecycle()
     val stopwatch by viewModel.stopwatch.collectAsStateWithLifecycle()
     val weather by viewModel.weather.collectAsStateWithLifecycle()
@@ -77,6 +78,7 @@ fun LauncherRoute(
             output = output,
             now = now,
             stopwatchLine = stopwatchLine,
+            calcPreview = calcPreview,
             weather = weather,
             onWeatherTap = {
                 if (weather.problem == LauncherViewModel.NEEDS_LOCATION) onRequestLocation() else viewModel.refreshWeather(force = true)
