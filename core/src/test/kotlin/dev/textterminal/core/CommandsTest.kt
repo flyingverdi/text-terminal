@@ -578,8 +578,11 @@ class CommandRunnerTest {
         assertEquals(listOf("> 100/8", "= 12.5"), texts(runner.run("100/8", apps)))
         val bad = runner.run("calc 1/0", apps)
         assertEquals(OutputLine("calc: divide by zero", OutputLine.Kind.ERROR), bad.lines[1])
-        assertEquals(listOf("> calc") + Calc.HELP, texts(runner.run("calc", apps)))
+        assertEquals(listOf("> calc help") + Calc.HELP, texts(runner.run("calc help", apps)))
         assertTrue(actions.calls.isEmpty())
+        // `calc` alone still opens the Calculator app.
+        runner.run("calc", apps)
+        assertEquals(listOf("launch Calculator"), actions.calls)
     }
 
     @Test

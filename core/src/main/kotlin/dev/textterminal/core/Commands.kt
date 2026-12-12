@@ -225,8 +225,8 @@ sealed interface Command {
     data class Icon(val action: IconAction) : Command
 
     /**
-     * `calc 2+3*4`, `= 2+3*4`, or a bare `2+3*4`: the calculator. Empty
-     * [expr] shows its help.
+     * `calc 2+3*4`, `= 2+3*4`, or a bare `2+3*4`: the calculator.
+     * `calc help` (or a lone `=`) shows its help.
      */
     data class Calc(val expr: String) : Command
 
@@ -296,7 +296,8 @@ object CommandParser {
         }
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
         if (word == "icon" || word == "icons") return IconParser.parse(rest)
-        if (word == "calc") return Command.Calc(rest)
+        // `calc` alone stays a search, so it still opens the Calculator app.
+        if (word == "calc" && rest.isNotEmpty()) return Command.Calc(rest)
         if (text.startsWith("=")) return Command.Calc(text.drop(1).trim())
         parseDevice(word, rest.lowercase())?.let { return it }
         if (Calc.looksLikeMath(text)) return Command.Calc(text)
