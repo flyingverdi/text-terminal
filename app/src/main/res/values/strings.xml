@@ -6,4 +6,8 @@
     <string name="system_monitor">System Monitor</string>
     <string name="ble_scanner">BLE Scanner</string>
     <string name="network_tools">Network Tools</string>
+    <!-- Signal Viewer's walk/drive log notification. -->
+    <string name="signal_log_channel">Signal log</string>
+    <string name="signal_log_title">Logging signal</string>
+    <string name="signal_log_stop">Stop</string>
 </resources>
