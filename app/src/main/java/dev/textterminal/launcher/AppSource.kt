@@ -33,6 +33,7 @@ import dev.textterminal.core.Outcome
 import dev.textterminal.core.RingerMode
 import dev.textterminal.core.SensorSection
 import dev.textterminal.core.SignalSection
+import dev.textterminal.core.SkySection
 import dev.textterminal.core.StatusIcons
 import dev.textterminal.core.SysSection
 import dev.textterminal.core.Stopwatch
@@ -129,6 +130,9 @@ class LauncherAppsSource(private val context: Context) : AppSource {
 
     override fun openNetTools(tab: NetTab?, host: String?): Boolean =
         tryStart(NetActivity.intent(context, tab, host))
+
+    override fun openSky(section: SkySection?): Boolean =
+        tryStart(SkyActivity.intent(context, section))
 
     // --- Phone controls -------------------------------------------------
 

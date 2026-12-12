@@ -182,6 +182,22 @@
         </activity>
 
         <!--
+            Sky and Time (`sky`): Sun, Moon, ISS passes and GPS clock accuracy.
+            Uses precise location (GPS only while open) and the internet for
+            the ISS's orbit.
+        -->
+        <activity
+            android:name=".SkyActivity"
+            android:exported="true"
+            android:label="@string/sky_and_time"
+            android:taskAffinity="dev.textterminal.launcher.skytime">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
             IR Remote: an app-list entry for the `ir` command. The remote lives
             on the home screen, so this opens the launcher with `ir` run.
         -->
