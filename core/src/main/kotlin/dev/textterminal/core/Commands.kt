@@ -86,6 +86,9 @@ interface LauncherActions {
      */
     fun openSignal(section: SignalSection?): Boolean = false
 
+    /** Opens BLE Scanner, on its tracker list when [trackersOnly]. False if it could not open. */
+    fun openBle(trackersOnly: Boolean): Boolean = false
+
     /**
      * Opens Network Tools on [tab] (all tabs when null), running it on
      * [host] when given. False if it could not open.
@@ -179,6 +182,9 @@ sealed interface Command {
      */
     data class Signal(val section: SignalSection?) : Command
 
+    /** `blescan` opens BLE Scanner; `blescan trackers` opens it on the tracker detector. */
+    data class Ble(val trackersOnly: Boolean) : Command
+
     /** `nettools`, `nettools ping 1.1.1.1`, `nettools lan`: the Network Tools app. */
     data class NetTools(val tab: NetTab?, val host: String?) : Command
 
@@ -229,6 +235,13 @@ object CommandParser {
         if (word == "sigview") {
             if (rest.isEmpty()) return Command.Signal(null)
             return SignalSection.named(rest)?.let { Command.Signal(it) } ?: Command.Usage(SIGNAL_USAGE)
+        }
+        if (word == "blescan") {
+            return when (rest.lowercase()) {
+                "" -> Command.Ble(trackersOnly = false)
+                "trackers", "tracker", "trk", "tags" -> Command.Ble(trackersOnly = true)
+                else -> Command.Usage("usage: blescan [trackers]")
+            }
         }
         if (word == "nettools") return parseNetTools(rest)
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
@@ -486,6 +499,11 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("sigview: not available")))
             }
+            is Command.Ble -> if (actions.openBle(c.trackersOnly)) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("blescan: not available")))
+            }
             is Command.NetTools -> if (actions.openNetTools(c.tab, c.host)) {
                 Result(listOf(echo))
             } else {
@@ -704,6 +722,7 @@ class CommandRunner(
             "wallpaper  [plain]",
             "hack       [target]",
             "sigview    radio info",
+            "blescan    [trackers]",
             "nettools   ping, dns",
             "ir         remote",
             "icon       status bar",
