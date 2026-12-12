@@ -123,6 +123,21 @@
             android:foregroundServiceType="location" />
 
         <!--
+            Sensor Viewer (`sensors`): motion and environment sensors, a
+            compass and a bubble level. Needs no permissions.
+        -->
+        <activity
+            android:name=".SensorActivity"
+            android:exported="true"
+            android:label="@string/sensor_viewer"
+            android:taskAffinity="dev.textterminal.launcher.sensorviewer">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
             BLE Scanner (`blescan`): nearby Bluetooth LE devices and a tracker
             detector. Uses the BLUETOOTH_SCAN and location permissions above.
         -->

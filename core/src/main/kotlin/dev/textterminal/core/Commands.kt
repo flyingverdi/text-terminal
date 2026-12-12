@@ -86,6 +86,9 @@ interface LauncherActions {
      */
     fun openSignal(section: SignalSection?): Boolean = false
 
+    /** Opens Sensor Viewer, on [section] or on every sensor when null. False if it could not open. */
+    fun openSensors(section: SensorSection?): Boolean = false
+
     /** Opens BLE Scanner, on its tracker list when [trackersOnly]. False if it could not open. */
     fun openBle(trackersOnly: Boolean): Boolean = false
 
@@ -182,6 +185,9 @@ sealed interface Command {
      */
     data class Signal(val section: SignalSection?) : Command
 
+    /** `sensors` opens Sensor Viewer; `sensors lvl` (or imu, mag, env) on one tab. */
+    data class Sensors(val section: SensorSection?) : Command
+
     /** `blescan` opens BLE Scanner; `blescan trackers` opens it on the tracker detector. */
     data class Ble(val trackersOnly: Boolean) : Command
 
@@ -235,6 +241,10 @@ object CommandParser {
         if (word == "sigview") {
             if (rest.isEmpty()) return Command.Signal(null)
             return SignalSection.named(rest)?.let { Command.Signal(it) } ?: Command.Usage(SIGNAL_USAGE)
+        }
+        if (word == "sensors") {
+            if (rest.isEmpty()) return Command.Sensors(null)
+            return SensorSection.named(rest)?.let { Command.Sensors(it) } ?: Command.Usage(SENSORS_USAGE)
         }
         if (word == "blescan") {
             return when (rest.lowercase()) {
@@ -303,6 +313,7 @@ object CommandParser {
 
     private const val NET_USAGE = "usage: nettools [ip|ping|trace|dns|lan] [host]"
     private const val SIGNAL_USAGE = "usage: sigview [cell|gps|wifi|bt]"
+    private const val SENSORS_USAGE = "usage: sensors [lvl|imu|mag|env]"
 
     private const val TIMER_USAGE = "usage: timer 5m [label]"
 
@@ -498,6 +509,11 @@ class CommandRunner(
                 Result(listOf(echo))
             } else {
                 Result(listOf(echo, error("sigview: not available")))
+            }
+            is Command.Sensors -> if (actions.openSensors(c.section)) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("sensors: not available")))
             }
             is Command.Ble -> if (actions.openBle(c.trackersOnly)) {
                 Result(listOf(echo))
@@ -722,6 +738,7 @@ class CommandRunner(
             "wallpaper  [plain]",
             "hack       [target]",
             "sigview    radio info",
+            "sensors    tilt+motion",
             "blescan    [trackers]",
             "nettools   ping, dns",
             "ir         remote",

@@ -3,6 +3,7 @@
     <!-- Side apps, listed in the app list (and in other launchers) under these names. -->
     <string name="signal_viewer">Signal Viewer</string>
     <string name="ir_remote">IR Remote</string>
+    <string name="sensor_viewer">Sensor Viewer</string>
     <string name="ble_scanner">BLE Scanner</string>
     <string name="network_tools">Network Tools</string>
     <!-- Signal Viewer's walk/drive log notification. -->
