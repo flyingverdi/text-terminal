@@ -78,6 +78,8 @@
     <queries>
         <!-- Unihertz's LED settings app, opened by `leds settings`. -->
         <package android:name="com.agui.ledsettings" />
+        <!-- LiveATC's app, which ATC Radio hands audio to when it is installed. -->
+        <package android:name="net.liveatc.liveatc_app" />
         <!-- The Clock app, for timer and alarm. -->
         <intent>
             <action android:name="android.intent.action.SET_TIMER" />
@@ -234,6 +236,22 @@
             android:exported="true"
             android:label="@string/sky_and_time"
             android:taskAffinity="dev.textterminal.launcher.skytime">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            ATC Radio (`atc`): nearby airports, frequencies and METAR/TAF.
+            Uses rough location and the internet; audio opens in LiveATC.
+        -->
+        <activity
+            android:name=".AtcActivity"
+            android:exported="true"
+            android:label="@string/atc_radio"
+            android:launchMode="singleTop"
+            android:taskAffinity="dev.textterminal.launcher.atcradio">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

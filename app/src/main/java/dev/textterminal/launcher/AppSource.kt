@@ -35,6 +35,7 @@ import dev.textterminal.core.SensorSection
 import dev.textterminal.core.SignalSection
 import dev.textterminal.core.RadarView
 import dev.textterminal.core.SkySection
+import dev.textterminal.core.AtcTab
 import dev.textterminal.core.StatusIcons
 import dev.textterminal.core.SysSection
 import dev.textterminal.core.Stopwatch
@@ -138,6 +139,8 @@ class LauncherAppsSource(private val context: Context) : AppSource {
     override fun openSky(section: SkySection?): Boolean =
         tryStart(SkyActivity.intent(context, section))
 
+    override fun openAtc(airport: String?, tab: AtcTab?): Boolean =
+        tryStart(AtcActivity.intent(context, airport, tab))
     override fun openRadar(view: RadarView?, rangeNm: Int?): Boolean =
         tryStart(RadarActivity.intent(context, view, rangeNm))
 

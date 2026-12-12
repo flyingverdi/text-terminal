@@ -108,6 +108,12 @@ interface LauncherActions {
     fun openSky(section: SkySection?): Boolean = false
 
     /**
+     * Opens ATC Radio on [tab] (its own choice when null), on the airport
+     * [airport] (an ICAO or IATA code) when given. False if it could not open.
+     */
+    fun openAtc(airport: String?, tab: AtcTab?): Boolean = false
+
+    /**
      * Opens Flight Radar on [view] (map and list when null), at [rangeNm]
      * when given. False if it could not open.
      */
@@ -224,6 +230,9 @@ sealed interface Command {
     /** `sky` opens Sky and Time; `sky sun` (or moon, iss, clock) on one part. */
     data class Sky(val section: SkySection?) : Command
 
+    /** `atc`, `atc ksfo`, `atc wx`, `atc egll freq`: ATC Radio. */
+    data class Atc(val airport: String?, val tab: AtcTab?) : Command
+
     /** `radar` opens Flight Radar; `radar map`, `radar list`, `radar 50` (nm) or both. */
     data class Radar(val view: RadarView?, val rangeNm: Int?) : Command
 
@@ -303,6 +312,7 @@ object CommandParser {
             if (rest.isEmpty()) return Command.Sky(null)
             return SkySection.named(rest)?.let { Command.Sky(it) } ?: Command.Usage(SKY_USAGE)
         }
+        if (word == "atc") return parseAtc(rest)
         if (word == "radar") return parseRadar(rest)
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
         if (word == "icon" || word == "icons") return IconParser.parse(rest)
@@ -385,6 +395,23 @@ object CommandParser {
     private const val SIGNAL_USAGE = "usage: sigview [cell|gps|wifi|bt]"
     private const val SYSMON_USAGE = "usage: sysmon [cpu|mem|disk|temp|batt]"
     private const val SENSORS_USAGE = "usage: sensors [lvl|imu|mag|env]"
+
+    private fun parseAtc(rest: String): Command {
+        var airport: String? = null
+        var tab: AtcTab? = null
+        for (w in rest.split(' ').filter { it.isNotEmpty() }) {
+            val t = AtcTab.named(w)
+            when {
+                t != null && tab == null -> tab = t
+                airport == null && w.length in 3..4 && w.all { it.isLetterOrDigit() && it.code < 128 } ->
+                    airport = w.uppercase()
+                else -> return Command.Usage(ATC_USAGE)
+            }
+        }
+        return Command.Atc(airport, tab)
+    }
+
+    private const val ATC_USAGE = "usage: atc [airport] [near|freq|wx]"
 
     private const val SKY_USAGE = "usage: sky [sun|moon|iss|clock]"
 
@@ -647,6 +674,11 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("sky: not available")))
             }
+            is Command.Atc -> if (actions.openAtc(c.airport, c.tab)) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("atc: not available")))
+            }
             is Command.Radar -> if (actions.openRadar(c.view, c.rangeNm)) {
                 Result(listOf(echo))
             } else {
@@ -884,6 +916,7 @@ class CommandRunner(
             "blescan    [trackers]",
             "nettools   ping, dns",
             "sky        sky + time",
+            "atc        [airport]",
             "radar      flights",
             "ir         remote",
             "icon       status bar",
