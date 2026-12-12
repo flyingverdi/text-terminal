@@ -55,6 +55,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!--
+        scope: Audio Scope listens to the microphone, only while its screen is
+        visible. Asked for the first time it opens. Nothing is recorded to disk.
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
     <!-- nettools: reads the current network's addresses, gateway and DNS. Granted at install. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -133,6 +141,21 @@
             android:name=".SignalLogService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <!--
+            Audio Scope (`scope`): microphone spectrum analyser and dB meter.
+            Listed as its own app, in its own task, like Signal Viewer.
+        -->
+        <activity
+            android:name=".AudioScopeActivity"
+            android:exported="true"
+            android:label="@string/audio_scope"
+            android:taskAffinity="dev.textterminal.launcher.audioscope">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <!--
             Sensor Viewer (`sensors`): motion and environment sensors, a

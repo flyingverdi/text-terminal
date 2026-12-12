@@ -107,6 +107,9 @@ interface LauncherActions {
     /** The phone's IR blaster, or null if it has none. */
     fun irInfo(): IrInfo? = null
 
+    /** Opens Audio Scope, the microphone spectrum analyser and dB meter. False if it could not open. */
+    fun openAudioScope(): Boolean = false
+
     /** Sends [signal] from the IR blaster without waiting for it. False if it could not be sent. */
     fun transmitIr(signal: IrSignal): Boolean = false
 
@@ -194,6 +197,9 @@ sealed interface Command {
     /** `sysmon` opens System Monitor; `sysmon batt` (or cpu, mem, disk, temp) on one part. */
     data class SysMon(val section: SysSection?) : Command
 
+    /** `scope`: Audio Scope, the mic spectrum analyser and dB meter. */
+    data object Scope : Command
+
     /** `sensors` opens Sensor Viewer; `sensors lvl` (or imu, mag, env) on one tab. */
     data class Sensors(val section: SensorSection?) : Command
 
@@ -258,6 +264,7 @@ object CommandParser {
             if (rest.isEmpty()) return Command.SysMon(null)
             return SysSection.named(rest)?.let { Command.SysMon(it) } ?: Command.Usage(SYSMON_USAGE)
         }
+        if (word == "scope" && rest.isEmpty()) return Command.Scope
         if (word == "sensors") {
             if (rest.isEmpty()) return Command.Sensors(null)
             return SensorSection.named(rest)?.let { Command.Sensors(it) } ?: Command.Usage(SENSORS_USAGE)
@@ -538,6 +545,11 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("sysmon: not available")))
             }
+            Command.Scope -> if (actions.openAudioScope()) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("scope: not available")))
+            }
             is Command.Sensors -> if (actions.openSensors(c.section)) {
                 Result(listOf(echo))
             } else {
@@ -772,6 +784,7 @@ class CommandRunner(
             "hack       [target]",
             "sigview    radio info",
             "sysmon     cpu/mem/bat",
+            "scope      audio scope",
             "sensors    tilt+motion",
             "blescan    [trackers]",
             "nettools   ping, dns",

@@ -66,7 +66,7 @@ class LauncherAppsSource(private val context: Context) : AppSource {
 
     /**
      * Every app with a launcher icon. The launcher's own side apps (Signal
-     * Viewer, Sensor Viewer, IR Remote) are listed too; the launcher itself is not, and its
+     * Viewer, Sensor Viewer, IR Remote, Audio Scope) are listed too; the launcher itself is not, and its
      * side apps can't be `rm`ed, since that would uninstall the launcher.
      */
     override fun load(): List<AppEntry> =
@@ -121,6 +121,8 @@ class LauncherAppsSource(private val context: Context) : AppSource {
 
     override fun openSysMon(section: SysSection?): Boolean =
         tryStart(SysMonActivity.intent(context, section))
+
+    override fun openAudioScope(): Boolean = tryStart(AudioScopeActivity.intent(context))
 
     override fun openSensors(section: SensorSection?): Boolean =
         tryStart(SensorActivity.intent(context, section))
