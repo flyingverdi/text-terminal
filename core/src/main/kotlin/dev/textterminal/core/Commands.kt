@@ -107,6 +107,12 @@ interface LauncherActions {
     /** Opens Sky and Time on [section], or on all of it when null. False if it could not open. */
     fun openSky(section: SkySection?): Boolean = false
 
+    /**
+     * Opens Flight Radar on [view] (map and list when null), at [rangeNm]
+     * when given. False if it could not open.
+     */
+    fun openRadar(view: RadarView?, rangeNm: Int?): Boolean = false
+
     /** The phone's IR blaster, or null if it has none. */
     fun irInfo(): IrInfo? = null
 
@@ -218,6 +224,9 @@ sealed interface Command {
     /** `sky` opens Sky and Time; `sky sun` (or moon, iss, clock) on one part. */
     data class Sky(val section: SkySection?) : Command
 
+    /** `radar` opens Flight Radar; `radar map`, `radar list`, `radar 50` (nm) or both. */
+    data class Radar(val view: RadarView?, val rangeNm: Int?) : Command
+
     /** `ir ...`: the IR remote. */
     data class Ir(val action: IrAction) : Command
 
@@ -288,6 +297,7 @@ object CommandParser {
             if (rest.isEmpty()) return Command.Sky(null)
             return SkySection.named(rest)?.let { Command.Sky(it) } ?: Command.Usage(SKY_USAGE)
         }
+        if (word == "radar") return parseRadar(rest)
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
         if (word == "icon" || word == "icons") return IconParser.parse(rest)
         parseDevice(word, rest.lowercase())?.let { return it }
@@ -345,6 +355,22 @@ object CommandParser {
         return Command.NetTools(tab, host)
     }
 
+    /** `radar`, `radar list`, `radar 50`, `radar map 10`, in either order. */
+    private fun parseRadar(rest: String): Command {
+        var view: RadarView? = null
+        var range: Int? = null
+        for (w in rest.split(' ').filter { it.isNotEmpty() }) {
+            val nm = w.lowercase().removeSuffix("nm").toIntOrNull()
+            when {
+                nm != null && range == null && nm in 1..AdsbFeed.MAX_RADIUS_NM -> range = nm
+                nm == null && view == null && RadarView.named(w) != null -> view = RadarView.named(w)
+                else -> return Command.Usage(RADAR_USAGE)
+            }
+        }
+        return Command.Radar(view, range)
+    }
+
+    private const val RADAR_USAGE = "usage: radar [map|list] [nm]"
     private const val NET_USAGE = "usage: nettools [ip|ping|trace|dns|lan] [host]"
     private const val SIGNAL_USAGE = "usage: sigview [cell|gps|wifi|bt]"
     private const val SYSMON_USAGE = "usage: sysmon [cpu|mem|disk|temp|batt]"
@@ -597,6 +623,11 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("sky: not available")))
             }
+            is Command.Radar -> if (actions.openRadar(c.view, c.rangeNm)) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("radar: not available")))
+            }
             is Command.Ir -> runIr(c.action, echo)
             is Command.Icon -> Result(listOf(echo) + runIcon(c.action))
             is Command.Usage -> Result(listOf(echo, error(c.message)))
@@ -817,6 +848,7 @@ class CommandRunner(
             "blescan    [trackers]",
             "nettools   ping, dns",
             "sky        sky + time",
+            "radar      flights",
             "ir         remote",
             "icon       status bar",
             "settings   android",

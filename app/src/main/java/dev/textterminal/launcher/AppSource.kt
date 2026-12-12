@@ -33,6 +33,7 @@ import dev.textterminal.core.Outcome
 import dev.textterminal.core.RingerMode
 import dev.textterminal.core.SensorSection
 import dev.textterminal.core.SignalSection
+import dev.textterminal.core.RadarView
 import dev.textterminal.core.SkySection
 import dev.textterminal.core.StatusIcons
 import dev.textterminal.core.SysSection
@@ -136,6 +137,9 @@ class LauncherAppsSource(private val context: Context) : AppSource {
 
     override fun openSky(section: SkySection?): Boolean =
         tryStart(SkyActivity.intent(context, section))
+
+    override fun openRadar(view: RadarView?, rangeNm: Int?): Boolean =
+        tryStart(RadarActivity.intent(context, view, rangeNm))
 
     // --- Phone controls -------------------------------------------------
 

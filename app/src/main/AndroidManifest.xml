@@ -241,6 +241,22 @@
         </activity>
 
         <!--
+            Flight Radar (`radar`): aircraft around the phone from a public
+            ADS-B feed (adsb.lol, else airplanes.live), as an ASCII map and a
+            list. Uses approximate location and the internet, only while open.
+        -->
+        <activity
+            android:name=".RadarActivity"
+            android:exported="true"
+            android:label="@string/flight_radar"
+            android:taskAffinity="dev.textterminal.launcher.flightradar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
             IR Remote: an app-list entry for the `ir` command. The remote lives
             on the home screen, so this opens the launcher with `ir` run.
         -->
