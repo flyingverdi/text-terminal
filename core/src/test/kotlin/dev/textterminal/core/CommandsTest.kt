@@ -77,6 +77,8 @@ private class FakeActions : LauncherActions {
 
     var hasNfc = true
     override fun openNfc(): Boolean { if (hasNfc) calls += "nfc"; return hasNfc }
+    var hasScope = true
+    override fun openAudioScope(): Boolean { if (hasScope) calls += "scope"; return hasScope }
 
     var hasBle = true
     override fun openBle(trackersOnly: Boolean): Boolean { if (hasBle) calls += "ble $trackersOnly"; return hasBle }
@@ -591,6 +593,16 @@ class CommandRunnerTest {
     @Test
     fun otherCommandsStartNoHack() {
         assertEquals(null, runner.run("help", apps).hack)
+    }
+
+    @Test
+    fun scopeOpensAudioScope() {
+        assertEquals(Command.Scope, CommandParser.parse(" Scope "))
+        assertEquals(Command.Search("scope x"), CommandParser.parse("scope x"))
+        assertEquals(listOf("> scope"), texts(runner.run("scope", apps)))
+        assertEquals(listOf("scope"), actions.calls)
+        actions.hasScope = false
+        assertEquals("scope: not available", texts(runner.run("scope", apps)).last())
     }
 
     @Test
