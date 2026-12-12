@@ -89,6 +89,9 @@ interface LauncherActions {
     /** Opens Sensor Viewer, on [section] or on every sensor when null. False if it could not open. */
     fun openSensors(section: SensorSection?): Boolean = false
 
+    /** Opens BLE Scanner, on its tracker list when [trackersOnly]. False if it could not open. */
+    fun openBle(trackersOnly: Boolean): Boolean = false
+
     /**
      * Opens Network Tools on [tab] (all tabs when null), running it on
      * [host] when given. False if it could not open.
@@ -185,6 +188,9 @@ sealed interface Command {
     /** `sensors` opens Sensor Viewer; `sensors lvl` (or imu, mag, env) on one tab. */
     data class Sensors(val section: SensorSection?) : Command
 
+    /** `blescan` opens BLE Scanner; `blescan trackers` opens it on the tracker detector. */
+    data class Ble(val trackersOnly: Boolean) : Command
+
     /** `nettools`, `nettools ping 1.1.1.1`, `nettools lan`: the Network Tools app. */
     data class NetTools(val tab: NetTab?, val host: String?) : Command
 
@@ -239,6 +245,13 @@ object CommandParser {
         if (word == "sensors") {
             if (rest.isEmpty()) return Command.Sensors(null)
             return SensorSection.named(rest)?.let { Command.Sensors(it) } ?: Command.Usage(SENSORS_USAGE)
+        }
+        if (word == "blescan") {
+            return when (rest.lowercase()) {
+                "" -> Command.Ble(trackersOnly = false)
+                "trackers", "tracker", "trk", "tags" -> Command.Ble(trackersOnly = true)
+                else -> Command.Usage("usage: blescan [trackers]")
+            }
         }
         if (word == "nettools") return parseNetTools(rest)
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
@@ -502,6 +515,11 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("sensors: not available")))
             }
+            is Command.Ble -> if (actions.openBle(c.trackersOnly)) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("blescan: not available")))
+            }
             is Command.NetTools -> if (actions.openNetTools(c.tab, c.host)) {
                 Result(listOf(echo))
             } else {
@@ -721,6 +739,7 @@ class CommandRunner(
             "hack       [target]",
             "sigview    radio info",
             "sensors    tilt+motion",
+            "blescan    [trackers]",
             "nettools   ping, dns",
             "ir         remote",
             "icon       status bar",

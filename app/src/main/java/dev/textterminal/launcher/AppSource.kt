@@ -119,6 +119,15 @@ class LauncherAppsSource(private val context: Context) : AppSource {
 
     override fun openSensors(section: SensorSection?): Boolean =
         tryStart(SensorActivity.intent(context, section))
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+    override fun openBle(trackersOnly: Boolean): Boolean =
+        tryStart(BleActivity.intent(context, trackersOnly))
 
     override fun openNetTools(tab: NetTab?, host: String?): Boolean =
         tryStart(NetActivity.intent(context, tab, host))
