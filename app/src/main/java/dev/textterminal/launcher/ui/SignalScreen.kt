@@ -36,11 +36,13 @@ import dev.textterminal.core.SignalLine
 import dev.textterminal.core.SignalPart
 import dev.textterminal.core.SignalSection
 import dev.textterminal.core.SignalSnapshot
+import dev.textterminal.core.Tint
 import dev.textterminal.core.WifiNetwork
 
 object SignalTags {
     const val SCREEN = "signal"
     const val LIST = "signal_list"
+    const val LOG = "signal_log"
     fun tab(section: SignalSection?) = "signal_tab:${section?.title ?: "all"}"
 }
 
@@ -61,28 +63,74 @@ private fun levelColor(level: Int): Color = when (level) {
 
 private val dbmToken = Regex("-\\d+")
 
-/** [line] with its `#` bar and its first dBm figure coloured by strength. */
+private fun tintColor(tint: Tint): Color = when (tint) {
+    Tint.GREEN -> Gotham.green
+    Tint.YELLOW -> Gotham.yellow
+    Tint.ORANGE -> Gotham.orange
+    Tint.RED -> Gotham.red
+    Tint.CYAN -> Gotham.cyan
+    Tint.PURPLE -> Gotham.purple
+    Tint.MAGENTA -> Gotham.magenta
+    Tint.DIM -> Gotham.foregroundDim
+    Tint.BRIGHT -> Gotham.foregroundBright
+}
+
+/**
+ * [line] with its `#` bar and its first dBm figure coloured by strength,
+ * then its own spans (constellation letters, sparklines, channel bars) on top.
+ */
 private fun colored(line: SignalLine): AnnotatedString {
-    val level = line.level ?: return AnnotatedString(line.text)
-    val style = SpanStyle(color = levelColor(level))
+    if (line.level == null && line.spans.isEmpty()) return AnnotatedString(line.text)
     return buildAnnotatedString {
         append(line.text)
-        Regex("#+").findAll(line.text).forEach { addStyle(style, it.range.first, it.range.last + 1) }
-        dbmToken.find(line.text)?.let { addStyle(style, it.range.first, it.range.last + 1) }
+        line.level?.let { level ->
+            val style = SpanStyle(color = levelColor(level))
+            Regex("#+").findAll(line.text).forEach { addStyle(style, it.range.first, it.range.last + 1) }
+            dbmToken.find(line.text)?.let { addStyle(style, it.range.first, it.range.last + 1) }
+        }
+        line.spans.forEach { span ->
+            val end = span.end.coerceAtMost(line.text.length)
+            if (span.start in 0 until end) addStyle(SpanStyle(color = tintColor(span.tint)), span.start, end)
+        }
     }
+}
+
+private fun kindColor(kind: SignalLine.Kind): Color = when (kind) {
+    SignalLine.Kind.HEADER -> Gotham.cyan
+    SignalLine.Kind.COLUMNS -> Gotham.magenta
+    SignalLine.Kind.STAT -> Gotham.foregroundBright
+    SignalLine.Kind.ACTIVE -> Gotham.green
+    SignalLine.Kind.ROW -> Gotham.foreground
+    SignalLine.Kind.DIM -> Gotham.foregroundDim
+    SignalLine.Kind.PROBLEM -> Gotham.orange
+    SignalLine.Kind.ACTION -> Gotham.foregroundBright
+}
+
+@Composable
+private fun SignalRow(line: SignalLine, onTap: (() -> Unit)?) {
+    Text(
+        colored(line),
+        style = SignalText,
+        softWrap = false,
+        maxLines = 1,
+        fontWeight = if (line.kind == SignalLine.Kind.HEADER) FontWeight.Bold else FontWeight.Normal,
+        color = kindColor(line.kind),
+        modifier = if (onTap != null) Modifier.fillMaxWidth().clickable(onClick = onTap) else Modifier,
+    )
 }
 
 /**
  * The `signal` side app: every radio the phone can hear, as terminal text.
  * Stateless apart from the chosen tab, so tests drive it with a fake
  * [SignalSnapshot]. A tap on a problem line (such as "allow access") calls
- * [onProblemTap].
+ * [onProblemTap]; a tap on the log line under the tabs calls [onLogTap].
  */
 @Composable
 fun SignalScreen(
     snapshot: SignalSnapshot,
     initialSection: SignalSection? = null,
     onProblemTap: () -> Unit = {},
+    onLogTap: () -> Unit = {},
 ) {
     var section by rememberSaveable { mutableStateOf(initialSection) }
     val lines = SignalFormat.lines(snapshot, section?.let { setOf(it) } ?: SignalSection.entries.toSet())
@@ -110,29 +158,15 @@ fun SignalScreen(
                 )
             }
         }
+        // The walk/drive log stays put above the scrolling list, so it can be stopped from any tab.
+        Column(Modifier.padding(bottom = 6.dp).testTag(SignalTags.LOG)) {
+            SignalFormat.logLines(snapshot.log).forEach { line ->
+                SignalRow(line, if (line.kind == SignalLine.Kind.DIM) null else onLogTap)
+            }
+        }
         LazyColumn(Modifier.fillMaxWidth().testTag(SignalTags.LIST)) {
             itemsIndexed(lines) { _, line ->
-                Text(
-                    colored(line),
-                    style = SignalText,
-                    softWrap = false,
-                    maxLines = 1,
-                    fontWeight = if (line.kind == SignalLine.Kind.HEADER) FontWeight.Bold else FontWeight.Normal,
-                    color = when (line.kind) {
-                        SignalLine.Kind.HEADER -> Gotham.cyan
-                        SignalLine.Kind.COLUMNS -> Gotham.magenta
-                        SignalLine.Kind.STAT -> Gotham.foregroundBright
-                        SignalLine.Kind.ACTIVE -> Gotham.green
-                        SignalLine.Kind.ROW -> Gotham.foreground
-                        SignalLine.Kind.DIM -> Gotham.foregroundDim
-                        SignalLine.Kind.PROBLEM -> Gotham.orange
-                    },
-                    modifier = if (line.kind == SignalLine.Kind.PROBLEM) {
-                        Modifier.fillMaxWidth().clickable(onClick = onProblemTap)
-                    } else {
-                        Modifier
-                    },
-                )
+                SignalRow(line, if (line.kind == SignalLine.Kind.PROBLEM) onProblemTap else null)
             }
         }
     }

@@ -1,5 +1,6 @@
 package dev.textterminal.launcher
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -18,7 +19,7 @@ import dev.textterminal.launcher.ui.TerminalTheme
 /**
  * The `signal` side app. A separate screen so Back returns to the prompt and
  * so the radios are only listened to while it is visible: scanning starts in
- * [onStart] and stops in [onStop].
+ * [onStart] and stops in [onStop], unless the walk/drive log is recording.
  */
 class SignalActivity : ComponentActivity() {
     private lateinit var scanner: SignalScanner
@@ -31,28 +32,50 @@ class SignalActivity : ComponentActivity() {
         scanner.restart()
     }
 
+    /** Notifications only show the log's stop button; the log runs either way. */
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { startLog() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        scanner = SignalScanner(applicationContext)
+        scanner = SignalScanner.get(this)
         val section = intent.getStringExtra(EXTRA_SECTION)?.let { name -> SignalSection.entries.firstOrNull { it.name == name } }
         // Ask once when first opened; afterwards only when a section is tapped.
         if (savedInstanceState == null && missing().isNotEmpty()) ask.launch(missing())
         setContent {
             TerminalTheme {
                 val snapshot by scanner.snapshot.collectAsStateWithLifecycle()
-                SignalScreen(snapshot, initialSection = section, onProblemTap = ::askAgain)
+                SignalScreen(snapshot, initialSection = section, onProblemTap = ::askAgain, onLogTap = ::toggleLog)
             }
         }
     }
 
     override fun onStart() {
         super.onStart()
-        scanner.start()
+        scanner.acquire(SCANNER_USER)
     }
 
     override fun onStop() {
-        scanner.stop()
+        scanner.release(SCANNER_USER)
         super.onStop()
+    }
+
+    private fun toggleLog() {
+        when {
+            scanner.snapshot.value.log.recording -> startService(SignalLogService.stopIntent(this))
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED -> askAgain()
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+                !askedNotifications -> {
+                askedNotifications = true // ask once; after that just log
+                askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            else -> startLog()
+        }
+    }
+
+    private var askedNotifications = false
+
+    private fun startLog() {
+        startForegroundService(SignalLogService.startIntent(this))
     }
 
     private fun missing(): Array<String> =
@@ -70,6 +93,7 @@ class SignalActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_SECTION = "section"
+        private const val SCANNER_USER = "screen"
 
         fun intent(context: Context, section: SignalSection?): Intent =
             Intent(context, SignalActivity::class.java).apply { section?.let { putExtra(EXTRA_SECTION, it.name) } }
