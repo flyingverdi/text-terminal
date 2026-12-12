@@ -76,6 +76,9 @@ private class FakeActions : LauncherActions {
     var hasScope = true
     override fun openAudioScope(): Boolean { if (hasScope) calls += "scope"; return hasScope }
 
+    var hasBle = true
+    override fun openBle(trackersOnly: Boolean): Boolean { if (hasBle) calls += "ble $trackersOnly"; return hasBle }
+
     var hiddenIcons: Set<String>? = setOf("rotate", "headset")
     var canWriteIcons = true
     override fun hiddenStatusIcons() = hiddenIcons
@@ -125,6 +128,15 @@ class CommandParserTest {
         assertEquals(Command.Signal(SignalSection.BLUETOOTH), CommandParser.parse("sigview bluetooth"))
         assertIs<Command.Usage>(CommandParser.parse("sigview fm"))
         assertEquals("", CommandParser.filterText("sigview wifi"))
+    }
+
+    @Test
+    fun blescanTakesAnOptionalTrackers() {
+        assertEquals(Command.Ble(false), CommandParser.parse("blescan"))
+        assertEquals(Command.Ble(true), CommandParser.parse("BLESCAN Trackers"))
+        assertEquals(Command.Ble(true), CommandParser.parse("blescan tags"))
+        assertIs<Command.Usage>(CommandParser.parse("blescan fm"))
+        assertEquals(Command.Search("ble"), CommandParser.parse("ble"))
     }
 
     @Test
@@ -578,6 +590,16 @@ class CommandRunnerTest {
         assertEquals(listOf("scope"), actions.calls)
         actions.hasScope = false
         assertEquals("scope: not available", texts(runner.run("scope", apps)).last())
+    }
+
+    @Test
+    fun blescanOpensBleScanner() {
+        assertEquals(listOf("> blescan"), texts(runner.run("blescan", apps)))
+        assertEquals(listOf("> blescan trackers"), texts(runner.run("blescan trackers", apps)))
+        assertEquals(listOf("ble false", "ble true"), actions.calls)
+        assertEquals("usage: blescan [trackers]", texts(runner.run("blescan wifi", apps)).last())
+        actions.hasBle = false
+        assertEquals("blescan: not available", texts(runner.run("blescan", apps)).last())
     }
 
     @Test

@@ -118,6 +118,9 @@ class LauncherAppsSource(private val context: Context) : AppSource {
 
     override fun openAudioScope(): Boolean = tryStart(AudioScopeActivity.intent(context))
 
+    override fun openBle(trackersOnly: Boolean): Boolean =
+        tryStart(BleActivity.intent(context, trackersOnly))
+
     override fun openNetTools(tab: NetTab?, host: String?): Boolean =
         tryStart(NetActivity.intent(context, tab, host))
 
