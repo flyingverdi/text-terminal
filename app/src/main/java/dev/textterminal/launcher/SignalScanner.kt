@@ -31,10 +31,17 @@ import dev.textterminal.core.BtDevice
 import dev.textterminal.core.CellTower
 import dev.textterminal.core.Constellation
 import dev.textterminal.core.GnssFix
+import dev.textterminal.core.Handoff
+import dev.textterminal.core.LogStatus
 import dev.textterminal.core.Satellite
+import dev.textterminal.core.SignalCharts
+import dev.textterminal.core.SignalLog
 import dev.textterminal.core.SignalPart
+import dev.textterminal.core.SignalSample
 import dev.textterminal.core.SignalSnapshot
+import dev.textterminal.core.Units
 import dev.textterminal.core.WifiNetwork
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,20 +58,52 @@ import android.net.wifi.ScanResult as WifiResult
  * - gnss: turns GPS on and reads satellite status about once a second
  * - wifi: a scan every [WIFI_SCAN_MS] (Android allows 4 per 2 minutes)
  * - bluetooth: one balanced BLE scan, shown once a second
+ *
+ * There is one scanner per app, shared by the screen and the walk/drive log:
+ * each [acquire]s it while it needs it, and it stops when neither does.
  */
-class SignalScanner(private val context: Context) {
-    private val _snapshot = MutableStateFlow(SignalSnapshot())
+class SignalScanner private constructor(private val context: Context) {
+    private val _snapshot = MutableStateFlow(SignalSnapshot(units = units()))
     val snapshot: StateFlow<SignalSnapshot> = _snapshot.asStateFlow()
 
     private val main = Handler(Looper.getMainLooper())
     private val executor = context.mainExecutor
     private val stops = mutableListOf<() -> Unit>()
     private var running = false
+    private val users = mutableSetOf<String>()
 
-    fun start() {
+    /** The serving cell last seen, to notice handoffs. */
+    private var servingKey: String? = null
+    private var servingLabel: String? = null
+
+    /** Starts scanning for [who] (such as the screen or the log) if nothing else has. */
+    fun acquire(who: String) {
+        users += who
+        start()
+    }
+
+    /** [who] is done; scanning stops once nobody needs it. */
+    fun release(who: String) {
+        users -= who
+        if (users.isEmpty()) stop()
+    }
+
+    /** Shown in the log line on the screen. */
+    fun setLog(log: LogStatus) = _snapshot.update { it.copy(log = log) }
+
+    private fun units() = Units.forCountry(Locale.getDefault().country)
+
+    private fun start() {
         if (running) return
         running = true
-        _snapshot.value = SignalSnapshot()
+        // Keep the history, handoffs and log across a restart; the radios start fresh.
+        val old = _snapshot.value
+        _snapshot.value = SignalSnapshot(
+            nowMillis = SystemClock.elapsedRealtime(), history = old.history, handoffs = old.handoffs,
+            units = units(), log = old.log,
+        )
+        servingKey = null
+        startClock()
         // One radio failing (a missing chip, a vendor quirk) must not take the others down.
         guard({ _snapshot.update { s -> s.copy(cells = SignalPart(problem = it)) } }) { startCell() }
         guard({ _snapshot.update { s -> s.copy(satellites = SignalPart(problem = it)) } }) { startGnss() }
@@ -72,11 +111,48 @@ class SignalScanner(private val context: Context) {
         guard({ _snapshot.update { s -> s.copy(bluetooth = SignalPart(problem = it)) } }) { startBluetooth() }
     }
 
-    fun stop() {
+    private fun stop() {
         running = false
         stops.forEach { runCatching(it) }
         stops.clear()
         main.removeCallbacksAndMessages(null)
+    }
+
+    /**
+     * Once a second: move the clock on so ages stay current, and every
+     * [SAMPLE_MS] add a point to the strength history.
+     */
+    private fun startClock() {
+        val wm = context.getSystemService(WifiManager::class.java)
+        var lastSample = 0L
+        val tick = object : Runnable {
+            override fun run() {
+                if (!running) return
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastSample < SAMPLE_MS) {
+                    _snapshot.update { it.copy(nowMillis = now) }
+                } else {
+                    lastSample = now
+                    val current = _snapshot.value
+                    val sample = SignalSample(now, current.cells.items.firstOrNull { it.registered }?.dbm, connectedRssi(wm, current))
+                    _snapshot.update { s ->
+                        s.copy(nowMillis = now, history = s.history.filter { now - it.atMillis <= SignalCharts.HISTORY_MS } + sample)
+                    }
+                }
+                main.postDelayed(this, 1000)
+            }
+        }
+        main.post(tick)
+        stops += { main.removeCallbacks(tick) }
+    }
+
+    /** The connected network's RSSI, fresher than the last scan; null when not connected. */
+    @Suppress("DEPRECATION")
+    private fun connectedRssi(wm: WifiManager?, s: SignalSnapshot): Int? = try {
+        val info = wm?.connectionInfo
+        info?.rssi?.takeIf { info.networkId != -1 && it > -127 && it < 0 } ?: s.wifi.items.firstOrNull { it.connected }?.rssi
+    } catch (e: RuntimeException) {
+        null
     }
 
     /** After a permission change. */
@@ -113,7 +189,22 @@ class SignalScanner(private val context: Context) {
         }
         fun show(infos: List<CellInfo>?) {
             if (!running) return
-            _snapshot.update { it.copy(cells = SignalPart(infos.orEmpty().mapNotNull(::cellTower))) }
+            val towers = infos.orEmpty().mapNotNull(::cellTower)
+            val handoff = towers.firstOrNull { it.registered }?.let { serving ->
+                val key = SignalLog.cellKey(serving)
+                val label = SignalLog.cellLabel(serving)
+                val from = servingLabel
+                val changed = servingKey != null && key != servingKey
+                servingKey = key
+                servingLabel = label
+                if (changed && from != null) Handoff(SystemClock.elapsedRealtime(), from, label) else null
+            }
+            _snapshot.update {
+                it.copy(
+                    cells = SignalPart(towers),
+                    handoffs = if (handoff == null) it.handoffs else (it.handoffs + handoff).takeLast(MAX_HANDOFFS),
+                )
+            }
         }
         show(tm.allCellInfo)
         val poll = object : Runnable {
@@ -154,9 +245,19 @@ class SignalScanner(private val context: Context) {
                 it.accuracy.toDouble(),
                 (SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos) / 1_000_000_000,
                 it.altitude.takeIf { _ -> it.hasAltitude() },
+                speedMps = it.speed.toDouble().takeIf { _ -> it.hasSpeed() },
+                bearingDegrees = it.bearing.toDouble().takeIf { _ -> it.hasBearing() },
+                verticalAccuracyMeters = it.verticalAccuracyMeters.toDouble().takeIf { _ -> it.hasVerticalAccuracy() },
+                latitude = it.latitude,
+                longitude = it.longitude,
             )
         }
+        _snapshot.update { it.copy(ttffMillis = null) }
         val status = object : GnssStatus.Callback() {
+            override fun onFirstFix(ttffMillis: Int) {
+                if (running) _snapshot.update { it.copy(ttffMillis = ttffMillis.toLong()) }
+            }
+
             override fun onSatelliteStatusChanged(status: GnssStatus) {
                 if (!running) return
                 val sats = (0 until status.satelliteCount).map { i ->
@@ -240,6 +341,7 @@ class SignalScanner(private val context: Context) {
                 frequencyMhz = r.frequency,
                 widthMhz = channelWidth(r.channelWidth),
                 connected = connected != null && r.BSSID.equals(connected, ignoreCase = true),
+                centerMhz = r.centerFreq0.takeIf { it > 0 },
             )
         }
         _snapshot.update { it.copy(wifi = SignalPart(nets, scanning = true)) }
@@ -303,6 +405,14 @@ class SignalScanner(private val context: Context) {
     }
 
     companion object {
+        @Volatile private var instance: SignalScanner? = null
+
+        /** The app's one scanner. */
+        fun get(context: Context): SignalScanner =
+            instance ?: synchronized(this) { instance ?: SignalScanner(context.applicationContext).also { instance = it } }
+
+        const val SAMPLE_MS = 5_000L
+        const val MAX_HANDOFFS = 50
         const val CELL_POLL_MS = 5_000L
         const val WIFI_SCAN_MS = 30_000L
         const val BT_FORGET_MS = 30_000L
@@ -335,7 +445,7 @@ internal fun cellTower(info: CellInfo): CellTower? {
             CellTower(
                 "LTE", info.isRegistered, plmn(id.mccString, id.mncString), id.tac.known(), id.ci.known()?.toLong(),
                 id.pci.known(), id.earfcn.known(), id.bands.firstOrNull(), s.rsrp.known(), s.rsrq.known(),
-                s.rssnr.known()?.toDouble(), level,
+                s.rssnr.known()?.toDouble(), level, s.timingAdvance.known(),
             )
         }
         is CellInfoNr -> {

@@ -89,6 +89,9 @@ class SignalTest {
                 "*LTE  b66 pci301 ch66986",
                 "  ###. -95dBm q-10 snr12.5",
                 "  310-260 a12345 id123456789",
+                "  tower 482253 sector 21",
+                "  b66 2100MHz",
+                " neighbours",
                 " NR   b77 pci1007 ch650016",
                 "  ##.. -101dBm q-12 snr-3",
                 " LTE  pci77 ch5110",
@@ -99,7 +102,7 @@ class SignalTest {
         assertEquals(SignalLine.Kind.STAT, lines[1].kind)
         assertEquals(SignalLine.Kind.ACTIVE, lines[3].kind)
         assertEquals(3, lines[4].level)
-        assertEquals(SignalLine.Kind.ROW, lines[6].kind)
+        assertEquals(SignalLine.Kind.ROW, lines[9].kind)
     }
 
     @Test
@@ -127,6 +130,21 @@ class SignalTest {
             listOf(
                 "-- gnss 2/4 ----------------",
                 "  fix ±4m alt 122m 3s ago",
+                "  L5 yes (1)",
+                "         ....N....",
+                "     ....         ....",
+                "   ...               ...",
+                "   .                   .",
+                "  .          E          .",
+                "  .     G    +          .",
+                "  .                     .",
+                "   .                   .",
+                "   ...               ..",
+                "     ....         ....",
+                "         ....r....",
+                "  G gps  R glo  E gal",
+                "  N up, E right; CAPS: used",
+                "",
                 "  sys used seen avg max",
                 "  GPS    1    1  38  38",
                 "  GAL    1    1  44  44",
@@ -143,14 +161,18 @@ class SignalTest {
             ),
             texts(lines),
         )
+        val o = 15 // lines before the table: fix, L5, the sky plot and its legend
         assertEquals(SignalLine.Kind.ACTIVE, lines[1].kind)
-        assertEquals(SignalLine.Kind.COLUMNS, lines[2].kind)
-        assertEquals(SignalLine.Kind.STAT, lines[3].kind)
-        assertEquals(SignalLine.Kind.ACTIVE, lines[11].kind)
-        assertEquals(3, lines[11].level)
-        assertEquals(SignalLine.Kind.ROW, lines[13].kind)
-        assertEquals(SignalLine.Kind.DIM, lines[14].kind)
-        assertEquals(null, lines[14].level)
+        assertEquals(SignalLine.Kind.COLUMNS, lines[o + 2].kind)
+        assertEquals(SignalLine.Kind.STAT, lines[o + 3].kind)
+        assertEquals(SignalLine.Kind.ACTIVE, lines[o + 11].kind)
+        assertEquals(3, lines[o + 11].level)
+        assertEquals(SignalLine.Kind.ROW, lines[o + 13].kind)
+        assertEquals(SignalLine.Kind.DIM, lines[o + 14].kind)
+        assertEquals(null, lines[o + 14].level)
+        // The sys column takes its constellation's colour in both tables.
+        assertEquals(listOf(Span(2, 5, Tint.GREEN)), lines[o + 3].spans)
+        assertEquals(listOf(Span(1, 4, Tint.PURPLE)), lines[o + 11].spans)
     }
 
     @Test
@@ -206,6 +228,19 @@ class SignalTest {
                 "-- wifi 4 ------------------",
                 "  2G 2  5G 1  6G 1",
                 "  busy ch6:2",
+                "",
+                " channels (quiet = green)",
+                "  2.4GHz",
+                "          # # #",
+                "        # # # # #",
+                "      # # # # # # #",
+                "  . # # # # # # # # # . . .",
+                "  1         6         11",
+                "  5GHz networks per channel",
+                "  36-48:   1 1 1 0",
+                "  149-165: 0 0 0 0 0",
+                "  best: 2.4G ch1  5G ch48",
+                "",
                 " ssid             dBm  ch bd",
                 "*home             -48  36 5G",
                 " (hidden)         -70  33 6G",
@@ -216,9 +251,9 @@ class SignalTest {
         )
         assertEquals(
             listOf(SignalLine.Kind.ACTIVE, SignalLine.Kind.ROW, SignalLine.Kind.ROW, SignalLine.Kind.DIM),
-            lines.drop(4).map { it.kind },
+            lines.drop(17).map { it.kind },
         )
-        assertEquals(listOf(4, 2, 2, 1), lines.drop(4).map { it.level })
+        assertEquals(listOf(4, 2, 2, 1), lines.drop(17).map { it.level })
     }
 
     @Test
@@ -316,5 +351,192 @@ class SignalTest {
         assertEquals("####", SignalFormat.bars(9))
         assertEquals(4, SignalFormat.rssiLevel(-40))
         assertEquals(0, SignalFormat.rssiLevel(-95))
+    }
+
+    // -- charts and extras -------------------------------------------------
+
+    @Test
+    fun skyPlotPutsSatellitesWhereTheyAre() {
+        val plot = SignalCharts.skyPlot(
+            listOf(
+                Satellite(Constellation.GPS, 1, 40.0, 90.0, 0.0, usedInFix = true), // straight up
+                Satellite(Constellation.GALILEO, 2, 30.0, 0.0, 90.0, usedInFix = false), // east horizon
+                Satellite(Constellation.BEIDOU, 3, 30.0, 0.0, 180.0, usedInFix = true), // south horizon
+                Satellite(Constellation.GLONASS, 4, 30.0, -5.0, 0.0, usedInFix = false), // below: not drawn
+            ),
+        )
+        val rows = plot.map { it.text }
+        assertEquals(SignalCharts.SKY_RY * 2 + 1, rows.size)
+        assertEquals('G', rows[SignalCharts.SKY_RY][2 + SignalCharts.SKY_RX])
+        assertEquals('e', rows[SignalCharts.SKY_RY][2 + SignalCharts.SKY_RX * 2])
+        assertEquals('C', rows.last()[2 + SignalCharts.SKY_RX])
+        assertEquals('N', rows.first()[2 + SignalCharts.SKY_RX])
+        assertTrue(rows.none { 'r' in it || 'R' in it })
+        assertTrue(Span(2 + SignalCharts.SKY_RX, 3 + SignalCharts.SKY_RX, Tint.GREEN) in plot[SignalCharts.SKY_RY].spans)
+        plot.forEach { assertTrue(it.text.length <= SignalFormat.WIDTH) }
+    }
+
+    @Test
+    fun usedAndStrongerSatelliteWinsASharedSpot() {
+        val plot = SignalCharts.skyPlot(
+            listOf(
+                Satellite(Constellation.GLONASS, 1, 45.0, 90.0, 0.0, usedInFix = false),
+                Satellite(Constellation.GPS, 2, 20.0, 89.0, 0.0, usedInFix = true),
+            ),
+        )
+        assertEquals('G', plot[SignalCharts.SKY_RY].text[2 + SignalCharts.SKY_RX])
+    }
+
+    @Test
+    fun skyLegendWrapsAndOnlyNamesWhatIsUp() {
+        val all = Constellation.entries.map { Satellite(it, 1, 30.0, 20.0, 0.0, false) }
+        val legend = SignalCharts.skyLegend(all, SignalFormat.WIDTH)
+        assertTrue(legend.size >= 3)
+        legend.forEach { assertTrue(it.text.length <= SignalFormat.WIDTH, it.text) }
+        assertEquals(Span(2, 3, Tint.GREEN), legend[0].spans[0])
+        assertEquals(emptyList(), SignalCharts.skyLegend(emptyList(), SignalFormat.WIDTH))
+    }
+
+    @Test
+    fun sparklineAveragesEachSliceAndLeavesGaps() {
+        val now = SignalCharts.HISTORY_MS
+        val values = listOf(0L to -120, 1L to -120, now / 2 to -75, now to -75)
+        val line = SignalCharts.sparkline(values, now, 4, -120, -75)
+        assertEquals("_ ##", line)
+        assertEquals("", SignalCharts.sparkline(emptyList(), now, 0, -120, -75))
+        assertEquals(listOf(Span(10, 11, Tint.RED), Span(12, 13, Tint.GREEN), Span(13, 14, Tint.GREEN)), SignalCharts.sparkSpans(line, 10))
+    }
+
+    private val now = 1_000_000L
+    private val history = (0 until 120).map { SignalSample(now - 600_000 + it * 5000L, -110 + it / 4, -70 + (it % 20)) }
+
+    @Test
+    fun cellShowsStrengthHistoryTowerAndHandoffs() {
+        val lines = SignalFormat.cell(
+            SignalPart(listOf(serving.copy(timingAdvance = 5))),
+            history,
+            listOf(Handoff(now - 30_000, "LTE 77", "LTE 301"), Handoff(now - 400_000, "NR 1007", "LTE 77")),
+            now,
+        )
+        assertEquals(
+            listOf(
+                "-- cell 1 ------------------",
+                "  LTE 1",
+                "  rsrp fair  snr fair",
+                "  cell .:::---===+++***  -81",
+                "  10m  lo -110 hi -81",
+                "*LTE  b66 pci301 ch66986",
+                "  ###. -95dBm q-10 snr12.5",
+                "  310-260 a12345 id123456789",
+                "  tower 482253 sector 21",
+                "  b66 2100MHz ta5 ~390m",
+                "",
+                " handoffs 2  (10m: 2)",
+                "  30s  LTE 77 > LTE 301",
+                "  6m   NR 1007 > LTE 77",
+            ),
+            texts(lines),
+        )
+        assertEquals(Tint.GREEN, lines[3].spans.last().tint) // -81 is strong for a cell
+    }
+
+    @Test
+    fun bandFrequencies() {
+        assertEquals("600", SignalCharts.bandMhz("LTE", 71))
+        assertEquals("3700", SignalCharts.bandMhz("NR", 77))
+        assertEquals("39G", SignalCharts.bandMhz("NR", 260))
+        assertNull(SignalCharts.bandMhz("GSM", 2))
+        assertTrue(texts(SignalFormat.cell(SignalPart(listOf(nr.copy(registered = true))))).contains("  n77 3700MHz"))
+    }
+
+    @Test
+    fun gnssExtrasShowMotionTtffAndL5() {
+        val fix = GnssFix(4.0, 1, 120.0, speedMps = 13.4, bearingDegrees = 271.0, verticalAccuracyMeters = 6.0)
+        val imperial = texts(SignalFormat.gnss(SignalPart(sats), fix, ttffMillis = 31_200, units = Units.IMPERIAL))
+        assertEquals(listOf("  fix ±4m alt 120m now", "  spd 30mph hdg 271 v±6m", "  ttff 31.2s  L5 yes (1)"), imperial.subList(1, 4))
+        val metric = texts(SignalFormat.gnss(SignalPart(sats), fix.copy(speedMps = 0.2), units = Units.METRIC))
+        assertEquals("  spd 1km/h v±6m", metric[2]) // standing still: no heading
+        val noL5 = sats.filter { SignalFormat.band(it.carrierHz) != "L5" }
+        assertEquals("  L5 no", texts(SignalFormat.gnss(SignalPart(noL5), null))[2])
+        val noFreq = sats.map { it.copy(carrierHz = null) }
+        assertEquals("  L5 ?", texts(SignalFormat.gnss(SignalPart(noFreq), null))[2])
+    }
+
+    @Test
+    fun wifiQuietestChannelWeighsLoudNetworksMore() {
+        val loudOn1 = WifiNetwork("a", "1", -40, 2412)
+        val faintOn6 = List(3) { WifiNetwork("b$it", "b$it", -89, 2437) }
+        // One loud network outweighs three faint ones.
+        assertEquals(11, SignalCharts.quietest(listOf(loudOn1) + faintOn6, SignalCharts.CLEAR_24, "2G"))
+        assertEquals(6, SignalCharts.quietest(listOf(loudOn1, WifiNetwork("c", "c", -40, 2462)), SignalCharts.CLEAR_24, "2G"))
+        // A wide 5 GHz channel fills every 20 MHz part of it.
+        val wide = WifiNetwork("w", "w", -50, 5180, widthMhz = 80, centerMhz = 5210)
+        assertEquals(listOf(1, 1, 1, 1), listOf(36, 40, 44, 48).map { SignalCharts.overlapping(listOf(wide), it, "5G") })
+        assertEquals(149, SignalCharts.quietest(listOf(wide), SignalCharts.NON_DFS_5, "5G"))
+    }
+
+    @Test
+    fun wifiStrengthHistoryShowsWhenConnected() {
+        val lines = texts(SignalFormat.wifi(SignalPart(nets), history, now))
+        assertTrue(lines.any { it.startsWith("  wifi ") && it.endsWith(" -51") }, lines.toString())
+    }
+
+    @Test
+    fun logLineSaysWhatTappingDoes() {
+        assertEquals(listOf("[log] tap to record a trip"), texts(SignalFormat.logLines(LogStatus())))
+        assertEquals(
+            listOf("[rec] 42 rows  tap to stop", "  file sigview-1211-2315.csv"),
+            texts(SignalFormat.logLines(LogStatus(true, "sigview-1211-2315.csv", 42))),
+        )
+        assertEquals(
+            listOf("[log] tap to record a trip", "  saved 42 rows to Download", "  file sigview-1211-2315.csv"),
+            texts(SignalFormat.logLines(LogStatus(false, "sigview-1211-2315.csv", 42))),
+        )
+        val error = SignalFormat.logLines(LogStatus(error = "allow location first"))
+        assertEquals(SignalLine.Kind.PROBLEM, error[1].kind)
+        assertEquals(SignalLine.Kind.ACTION, error[0].kind)
+    }
+
+    @Test
+    fun everythingFitsWithHistoryAndExtras() {
+        val busy = full.copy(
+            nowMillis = now, history = history, ttffMillis = 123_456,
+            handoffs = List(9) { Handoff(now - it * 1000L, "WCDM 511", "LTE 1007") },
+            fix = GnssFix(9999.0, 5, 8848.0, 99.0, 359.0, 999.0),
+            cells = SignalPart(listOf(serving.copy(timingAdvance = 1282, band = 260, tech = "NR"))),
+        )
+        val lines = SignalFormat.lines(busy) + SignalFormat.logLines(LogStatus(true, "sigview-1211-2315.csv", 99999))
+        lines.forEach { assertTrue(it.text.length <= SignalFormat.WIDTH, "too wide (${it.text.length}): '${it.text}'") }
+        lines.flatMap { l -> l.spans.map { l to it } }.forEach { (l, span) ->
+            assertTrue(span.start >= 0 && span.end <= l.text.length && span.start < span.end, "bad span $span in '${l.text}'")
+        }
+    }
+
+    // -- log file ----------------------------------------------------------
+
+    @Test
+    fun logRowHasAValueForEveryColumn() {
+        val s = full.copy(
+            fix = GnssFix(4.4, 3, 121.6, 1.25, 90.0, latitude = 40.7128, longitude = -74.006),
+            cells = SignalPart(listOf(serving.copy(timingAdvance = 5), neighbour)),
+            wifi = SignalPart(listOf(WifiNetwork("cafe, \"free\"", "x", -60, 2412, connected = true))),
+        )
+        val row = SignalLog.row(s, 0L)
+        assertEquals(
+            "1970-01-01T00:00:00Z,40.712800,-74.006000,4.4,121.6,1.25,90,2,4,1," +
+                "LTE,310-260,12345,123456789,301,66,66986,-95,-10,12.5,5,1,\"cafe, \"\"free\"\"\",-60,1,2",
+            row,
+        )
+        assertEquals(SignalLog.HEADER.split(',').size, 26)
+        val empty = SignalLog.row(SignalSnapshot(), 0L)
+        assertEquals(26, empty.split(',').size)
+    }
+
+    @Test
+    fun logFileNameAndCellKeys() {
+        assertEquals("sigview-1211-2315.csv", SignalLog.fileName(1_765_494_900_000L, java.time.ZoneOffset.UTC))
+        assertEquals("LTE 301", SignalLog.cellLabel(serving))
+        assertEquals(SignalLog.cellKey(serving), SignalLog.cellKey(serving.copy(cellId = null, dbm = -100)))
+        assertTrue(SignalLog.cellKey(serving) != SignalLog.cellKey(serving.copy(pci = 302)))
     }
 }

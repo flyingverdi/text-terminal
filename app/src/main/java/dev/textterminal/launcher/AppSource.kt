@@ -31,6 +31,7 @@ import dev.textterminal.core.LauncherActions
 import dev.textterminal.core.NetTab
 import dev.textterminal.core.Outcome
 import dev.textterminal.core.RingerMode
+import dev.textterminal.core.SensorSection
 import dev.textterminal.core.SignalSection
 import dev.textterminal.core.StatusIcons
 import dev.textterminal.core.Stopwatch
@@ -63,7 +64,7 @@ class LauncherAppsSource(private val context: Context) : AppSource {
 
     /**
      * Every app with a launcher icon. The launcher's own side apps (Signal
-     * Viewer, IR Remote) are listed too; the launcher itself is not, and its
+     * Viewer, Sensor Viewer, IR Remote) are listed too; the launcher itself is not, and its
      * side apps can't be `rm`ed, since that would uninstall the launcher.
      */
     override fun load(): List<AppEntry> =
@@ -117,6 +118,9 @@ class LauncherAppsSource(private val context: Context) : AppSource {
         tryStart(SignalActivity.intent(context, section))
 
     override fun openNfc(): Boolean = tryStart(NfcActivity.intent(context))
+
+    override fun openSensors(section: SensorSection?): Boolean =
+        tryStart(SensorActivity.intent(context, section))
 
     override fun openBle(trackersOnly: Boolean): Boolean =
         tryStart(BleActivity.intent(context, trackersOnly))

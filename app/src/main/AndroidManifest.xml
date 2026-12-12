@@ -47,6 +47,14 @@
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
+    <!--
+        sigview's walk/drive log keeps the radios listening with the screen
+        off, as a location foreground service with a notification to stop it.
+        Its CSV goes to Download/ through MediaStore, which needs no permission.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- nettools: reads the current network's addresses, gateway and DNS. Granted at install. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -107,6 +115,26 @@
             android:exported="true"
             android:label="@string/signal_viewer"
             android:taskAffinity="dev.textterminal.launcher.signalviewer">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".SignalLogService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <!--
+            Sensor Viewer (`sensors`): motion and environment sensors, a
+            compass and a bubble level. Needs no permissions.
+        -->
+        <activity
+            android:name=".SensorActivity"
+            android:exported="true"
+            android:label="@string/sensor_viewer"
+            android:taskAffinity="dev.textterminal.launcher.sensorviewer">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

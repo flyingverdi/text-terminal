@@ -72,6 +72,8 @@ private class FakeActions : LauncherActions {
 
     var hasSignal = true
     override fun openSignal(section: SignalSection?): Boolean { if (hasSignal) calls += "signal $section"; return hasSignal }
+    var hasSensors = true
+    override fun openSensors(section: SensorSection?): Boolean { if (hasSensors) calls += "sensors $section"; return hasSensors }
 
     var hasNfc = true
     override fun openNfc(): Boolean { if (hasNfc) calls += "nfc"; return hasNfc }
@@ -589,6 +591,21 @@ class CommandRunnerTest {
     @Test
     fun otherCommandsStartNoHack() {
         assertEquals(null, runner.run("help", apps).hack)
+    }
+
+    @Test
+    fun sensorsOpensSensorViewer() {
+        assertEquals(Command.Sensors(null), CommandParser.parse("sensors"))
+        assertEquals(Command.Sensors(SensorSection.LEVEL), CommandParser.parse("sensors level"))
+        assertEquals(Command.Sensors(SensorSection.MAG), CommandParser.parse("sensors compass"))
+        assertEquals(Command.Sensors(SensorSection.ENV), CommandParser.parse("sensors baro"))
+        assertEquals(Command.Search("sensor"), CommandParser.parse("sensor"))
+        assertEquals(listOf("> sensors"), texts(runner.run("sensors", apps)))
+        assertEquals(listOf("> sensors imu"), texts(runner.run("sensors imu", apps)))
+        assertEquals(listOf("sensors null", "sensors MOTION"), actions.calls)
+        assertEquals("usage: sensors [lvl|imu|mag|env]", texts(runner.run("sensors gps", apps)).last())
+        actions.hasSensors = false
+        assertEquals("sensors: not available", texts(runner.run("sensors", apps)).last())
     }
 
     @Test
