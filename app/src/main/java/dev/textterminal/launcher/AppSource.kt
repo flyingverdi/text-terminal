@@ -35,6 +35,7 @@ import dev.textterminal.core.SensorSection
 import dev.textterminal.core.SignalSection
 import dev.textterminal.core.SkySection
 import dev.textterminal.core.StatusIcons
+import dev.textterminal.core.SysSection
 import dev.textterminal.core.Stopwatch
 import dev.textterminal.core.WallpaperStyle
 
@@ -117,6 +118,9 @@ class LauncherAppsSource(private val context: Context) : AppSource {
 
     override fun openSignal(section: SignalSection?): Boolean =
         tryStart(SignalActivity.intent(context, section))
+
+    override fun openSysMon(section: SysSection?): Boolean =
+        tryStart(SysMonActivity.intent(context, section))
 
     override fun openAudioScope(): Boolean = tryStart(AudioScopeActivity.intent(context))
 

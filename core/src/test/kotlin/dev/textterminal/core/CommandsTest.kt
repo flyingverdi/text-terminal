@@ -75,6 +75,9 @@ private class FakeActions : LauncherActions {
     var hasSensors = true
     override fun openSensors(section: SensorSection?): Boolean { if (hasSensors) calls += "sensors $section"; return hasSensors }
 
+    var hasSysMon = true
+    override fun openSysMon(section: SysSection?): Boolean { if (hasSysMon) calls += "sysmon $section"; return hasSysMon }
+
     var hasScope = true
     override fun openAudioScope(): Boolean { if (hasScope) calls += "scope"; return hasScope }
 
@@ -627,6 +630,18 @@ class CommandRunnerTest {
         assertEquals("usage: sigview [cell|gps|wifi|bt]", texts(runner.run("sigview am", apps)).last())
         actions.hasSignal = false
         assertEquals("sigview: not available", texts(runner.run("sigview", apps)).last())
+    }
+
+    @Test
+    fun sysmonOpensSystemMonitor() {
+        assertEquals(Command.SysMon(SysSection.BATT), CommandParser.parse("SYSMON battery"))
+        assertEquals(listOf("> sysmon"), texts(runner.run("sysmon", apps)))
+        assertEquals(listOf("> sysmon cpu"), texts(runner.run("sysmon cpu", apps)))
+        assertEquals(listOf("sysmon null", "sysmon CPU"), actions.calls)
+        assertEquals("usage: sysmon [cpu|mem|disk|temp|batt]", texts(runner.run("sysmon gpu", apps)).last())
+        assertEquals(Command.Search("top"), CommandParser.parse("top"))
+        actions.hasSysMon = false
+        assertEquals("sysmon: not available", texts(runner.run("sysmon", apps)).last())
     }
 
     @Test

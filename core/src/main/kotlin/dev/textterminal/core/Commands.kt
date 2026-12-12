@@ -86,6 +86,9 @@ interface LauncherActions {
      */
     fun openSignal(section: SignalSection?): Boolean = false
 
+    /** Opens System Monitor on [section], or on all of it when null. False if it could not open. */
+    fun openSysMon(section: SysSection?): Boolean = false
+
     /** Opens Sensor Viewer, on [section] or on every sensor when null. False if it could not open. */
     fun openSensors(section: SensorSection?): Boolean = false
 
@@ -191,6 +194,9 @@ sealed interface Command {
      */
     data class Signal(val section: SignalSection?) : Command
 
+    /** `sysmon` opens System Monitor; `sysmon batt` (or cpu, mem, disk, temp) on one part. */
+    data class SysMon(val section: SysSection?) : Command
+
     /** `scope`: Audio Scope, the mic spectrum analyser and dB meter. */
     data object Scope : Command
 
@@ -253,6 +259,10 @@ object CommandParser {
         if (word == "sigview") {
             if (rest.isEmpty()) return Command.Signal(null)
             return SignalSection.named(rest)?.let { Command.Signal(it) } ?: Command.Usage(SIGNAL_USAGE)
+        }
+        if (word == "sysmon") {
+            if (rest.isEmpty()) return Command.SysMon(null)
+            return SysSection.named(rest)?.let { Command.SysMon(it) } ?: Command.Usage(SYSMON_USAGE)
         }
         if (word == "scope" && rest.isEmpty()) return Command.Scope
         if (word == "sensors") {
@@ -330,6 +340,7 @@ object CommandParser {
 
     private const val NET_USAGE = "usage: nettools [ip|ping|trace|dns|lan] [host]"
     private const val SIGNAL_USAGE = "usage: sigview [cell|gps|wifi|bt]"
+    private const val SYSMON_USAGE = "usage: sysmon [cpu|mem|disk|temp|batt]"
     private const val SENSORS_USAGE = "usage: sensors [lvl|imu|mag|env]"
 
     private const val SKY_USAGE = "usage: sky [sun|moon|iss|clock]"
@@ -528,6 +539,11 @@ class CommandRunner(
                 Result(listOf(echo))
             } else {
                 Result(listOf(echo, error("sigview: not available")))
+            }
+            is Command.SysMon -> if (actions.openSysMon(c.section)) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("sysmon: not available")))
             }
             Command.Scope -> if (actions.openAudioScope()) {
                 Result(listOf(echo))
@@ -767,6 +783,7 @@ class CommandRunner(
             "wallpaper  [plain]",
             "hack       [target]",
             "sigview    radio info",
+            "sysmon     cpu/mem/bat",
             "scope      audio scope",
             "sensors    tilt+motion",
             "blescan    [trackers]",
