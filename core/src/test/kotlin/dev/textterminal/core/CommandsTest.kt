@@ -571,6 +571,29 @@ class CommandRunnerTest {
     }
 
     @Test
+    fun calcWorksOutSumsAndRemembersAns() {
+        assertEquals(listOf("> calc 2+3*4", "= 14"), texts(runner.run("calc 2+3*4", apps)))
+        assertEquals(listOf("> ans*2", "= 28"), texts(runner.run("ans*2", apps)))
+        assertEquals(listOf("> = ans+2", "= 30"), texts(runner.run("= ans+2", apps)))
+        assertEquals(listOf("> 100/8", "= 12.5"), texts(runner.run("100/8", apps)))
+        val bad = runner.run("calc 1/0", apps)
+        assertEquals(OutputLine("calc: divide by zero", OutputLine.Kind.ERROR), bad.lines[1])
+        assertEquals(listOf("> calc") + Calc.HELP, texts(runner.run("calc", apps)))
+        assertTrue(actions.calls.isEmpty())
+    }
+
+    @Test
+    fun bareSumsAreCalcButAppNamesStaySearches() {
+        assertIs<Command.Calc>(CommandParser.parse("12*4"))
+        assertEquals(Command.Search("2048"), CommandParser.parse("2048"))
+        assertEquals("", CommandParser.filterText("3+4"))
+        assertEquals("= 7", runner.calcPreview("3+4"))
+        assertEquals("= 7", runner.calcPreview("calc 3+4"))
+        assertEquals(null, runner.calcPreview("3+"))
+        assertEquals(null, runner.calcPreview("camera"))
+    }
+
+    @Test
     fun helpPrintsEveryLineAndFitsTheScreen() {
         val r = runner.run("help", apps)
         assertEquals(listOf("> help") + CommandRunner.HELP, texts(r))

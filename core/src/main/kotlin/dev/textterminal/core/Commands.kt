@@ -224,6 +224,12 @@ sealed interface Command {
     /** `icon`, `icon hide alarm`, `icon show wifi`: status bar icons. */
     data class Icon(val action: IconAction) : Command
 
+    /**
+     * `calc 2+3*4`, `= 2+3*4`, or a bare `2+3*4`: the calculator. Empty
+     * [expr] shows its help.
+     */
+    data class Calc(val expr: String) : Command
+
     /** A known command used wrongly, such as `volume loud`. */
     data class Usage(val message: String) : Command
     data object Clear : Command
@@ -290,7 +296,10 @@ object CommandParser {
         }
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
         if (word == "icon" || word == "icons") return IconParser.parse(rest)
+        if (word == "calc") return Command.Calc(rest)
+        if (text.startsWith("=")) return Command.Calc(text.drop(1).trim())
         parseDevice(word, rest.lowercase())?.let { return it }
+        if (Calc.looksLikeMath(text)) return Command.Calc(text)
         return Command.Search(text)
     }
 
@@ -431,6 +440,20 @@ class CommandRunner(
 
     /** The IR remotes; the caller saves them when they change. */
     var irRemotes: IrRemotes = IrRemotes()
+
+    /** The last calculator result, which `ans` stands for. */
+    var calcAnswer: Double = 0.0
+
+    /**
+     * What the prompt would work out to if Enter were pressed now, e.g.
+     * `= 14`, or null when [input] isn't a calculation or isn't finished.
+     */
+    fun calcPreview(input: String): String? {
+        val c = CommandParser.parse(input) as? Command.Calc ?: return null
+        if (c.expr.isBlank()) return null
+        val v = Calc.eval(c.expr, calcAnswer) as? Calc.Outcome.Value ?: return null
+        return "= ${Calc.format(v.value)}"
+    }
 
     /** RC5's toggle bit, flipped on every press. */
     private var irToggle = false
@@ -584,6 +607,7 @@ class CommandRunner(
             }
             is Command.Ir -> runIr(c.action, echo)
             is Command.Icon -> Result(listOf(echo) + runIcon(c.action))
+            is Command.Calc -> Result(listOf(echo) + runCalc(c.expr))
             is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
             Command.Help -> Result(listOf(echo) + HELP.map(::info))
@@ -618,6 +642,17 @@ class CommandRunner(
         } else {
             actions.uninstall(app)
             listOf(info("rm: asked Android to remove '${app.label}', confirm on screen"))
+        }
+    }
+
+    private fun runCalc(expr: String): List<OutputLine> {
+        if (expr.isBlank() || expr.equals("help", ignoreCase = true)) return Calc.HELP.map(::info)
+        return when (val r = Calc.eval(expr, calcAnswer)) {
+            is Calc.Outcome.Value -> {
+                calcAnswer = r.value
+                listOf(info("= ${Calc.format(r.value)}"))
+            }
+            is Calc.Outcome.Error -> listOf(error("calc: ${r.message}"))
         }
     }
 
@@ -804,6 +839,7 @@ class CommandRunner(
             "sky        sky + time",
             "ir         remote",
             "icon       status bar",
+            "calc       2+3*4",
             "settings   android",
             "clear      clear log",
             "help       this list",
