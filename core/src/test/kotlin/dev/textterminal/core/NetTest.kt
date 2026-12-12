@@ -66,7 +66,7 @@ class NetTest {
         assertEquals(listOf("> nettools ping 8.8.8.8"), runner.run("nettools ping 8.8.8.8", emptyList()).lines.map { it.text })
         assertEquals(listOf<Pair<NetTab?, String?>>(NetTab.PING to "8.8.8.8"), actions.opened)
         actions.available = false
-        assertEquals("nettools: not available", runner.run("nettools", emptyList()).lines.last().text)
+        assertEquals("nettools: unavailable", runner.run("nettools", emptyList()).lines.last().text)
     }
 
     @Test

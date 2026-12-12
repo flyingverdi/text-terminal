@@ -1,6 +1,7 @@
 package dev.textterminal.core
 
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -119,12 +120,26 @@ object AlarmParser {
         "alarm snooze ringing",
     )
 
-    private val timeFormat = DateTimeFormatter.ofPattern("hh:mm a", Locale.US)
-    private val dayFormat = DateTimeFormatter.ofPattern("EEE MM/dd", Locale.US)
+    private val timeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+    private val weekdayFormat = DateTimeFormatter.ofPattern("EEE", Locale.US)
+    private val dateFormat = DateTimeFormatter.ofPattern("M/d", Locale.US)
 
     fun formatTime(hour: Int, minute: Int): String = LocalDateTime.of(2000, 1, 1, hour, minute).format(timeFormat)
 
-    fun formatNext(at: LocalDateTime): String = "${at.format(dayFormat)} ${at.format(timeFormat)}"
+    /**
+     * `6:30 AM today`, `6:30 AM tmrw`, `6:30 AM Thu` within the week, else
+     * `6:30 AM 12/24`; short enough that `next: ` plus this fits 22 characters.
+     */
+    fun formatNext(at: LocalDateTime, today: LocalDate): String {
+        val days = java.time.temporal.ChronoUnit.DAYS.between(today, at.toLocalDate())
+        val day = when (days) {
+            0L -> "today"
+            1L -> "tmrw"
+            in 2L..6L -> at.format(weekdayFormat)
+            else -> at.format(dateFormat)
+        }
+        return "${at.format(timeFormat)} $day"
+    }
 
     /** `daily`, `weekdays`, `weekends`, or `mon wed fri`. */
     fun formatDays(days: Set<DayOfWeek>): String = when (days) {

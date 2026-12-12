@@ -64,8 +64,26 @@ object StatusIcons {
     fun grantLines(packageName: String): List<String> = listOf(
         "icon: needs a one-time",
         "grant from a computer:",
-        "adb shell pm grant $packageName android.permission.WRITE_SECURE_SETTINGS",
+        "adb shell pm grant",
+    ) + splitAtDots(packageName) + listOf(
+        "android.permission.",
+        "WRITE_SECURE_SETTINGS",
     )
+
+    /** `dev.textterminal.launcher` as `dev.textterminal.` and `launcher`, so each piece fits 22 characters. */
+    private fun splitAtDots(name: String): List<String> {
+        val out = mutableListOf<String>()
+        var line = ""
+        for (part in name.split('.').let { p -> p.mapIndexed { i, s -> if (i < p.lastIndex) "$s." else s } }) {
+            if (line.isNotEmpty() && line.length + part.length > PromptText.WIDTH) {
+                out += line
+                line = ""
+            }
+            line += part
+        }
+        if (line.isNotEmpty()) out += line
+        return out
+    }
 }
 
 sealed interface IconAction {

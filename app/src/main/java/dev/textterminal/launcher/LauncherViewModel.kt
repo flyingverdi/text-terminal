@@ -12,6 +12,7 @@ import dev.textterminal.core.IrRemote
 import dev.textterminal.core.SymaChannel
 import dev.textterminal.core.SymaFrame
 import dev.textterminal.core.OutputLine
+import dev.textterminal.core.OutputLinger
 import dev.textterminal.core.LauncherActions
 import dev.textterminal.core.Stopwatch
 import dev.textterminal.core.Weather
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,8 +40,8 @@ class LauncherViewModel(
     /** Null turns the weather lines off. */
     private val weatherSource: WeatherSource? = null,
     private val wallClock: () -> LocalDateTime = { LocalDateTime.now() },
-    /** How long an error stays above the prompt before it clears itself. */
-    private val errorLingerMs: Long = ERROR_LINGER_MS,
+    /** How long a command's lines stay above the prompt before they clear themselves. */
+    private val lingerMs: (List<OutputLine>) -> Long = OutputLinger::ms,
 ) : ViewModel() {
     private val allApps = MutableStateFlow<List<AppEntry>>(emptyList())
 
@@ -75,11 +77,14 @@ class LauncherViewModel(
 
     /**
      * Lines printed above the prompt by the last command only; each command
-     * replaces the one before so the small screen never fills up. Errors clear
-     * themselves after [errorLingerMs], or as soon as the user types again.
+     * replaces the one before so the small screen never fills up. Every
+     * output clears itself after [lingerMs] (longer for longer output such as
+     * help). Errors also clear as soon as the user types again; other output
+     * stays while the user types (help is a reference) and its countdown
+     * starts over with each keystroke.
      */
     val output: StateFlow<List<OutputLine>> = _output.asStateFlow()
-    private var errorJob: Job? = null
+    private var lingerJob: Job? = null
 
     private val _hack = MutableStateFlow<List<HackLine>?>(null)
 
@@ -97,11 +102,19 @@ class LauncherViewModel(
     private val _remote = MutableStateFlow<RemoteUi?>(null)
     val remote: StateFlow<RemoteUi?> = _remote.asStateFlow()
 
-    /** A button on the remote screen. */
+    private var remoteStatusJob: Job? = null
+
+    /** A button on the remote screen. Its status line goes back to the hint after a few seconds. */
     fun pressIr(button: String) {
         val ui = _remote.value ?: return
         val b = ui.remote.button(button) ?: return
-        _remote.value = ui.copy(status = runner.pressIr(ui.remote, b))
+        val status = runner.pressIr(ui.remote, b)
+        _remote.value = ui.copy(status = status)
+        remoteStatusJob?.cancel()
+        remoteStatusJob = viewModelScope.launch {
+            delay(lingerMs(listOf(status)))
+            _remote.value?.let { if (it.status === status) _remote.value = it.copy(status = null) }
+        }
     }
 
     fun closeRemote() {
@@ -125,6 +138,11 @@ class LauncherViewModel(
     val visibleApps: StateFlow<List<AppEntry>> =
         combine(allApps, query) { apps, q -> AppFilter.filter(apps, CommandParser.filterText(q)) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** `= 14` while the prompt holds a sum such as `2+3*4`, else null. */
+    val calcPreview: StateFlow<String?> =
+        query.map { runner.calcPreview(it) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val unwatch = source.watch { refresh() }
 
@@ -161,9 +179,10 @@ class LauncherViewModel(
         }
     }
 
-    /** Typing at the prompt. A new keystroke dismisses a showing error. */
+    /** Typing at the prompt. A new keystroke dismisses a showing error and keeps other output up a little longer. */
     fun type(text: String) {
         if (text.isNotEmpty() && hasError()) clearOutput()
+        else if (text != query.value && _output.value.isNotEmpty()) startLinger()
         query.value = text
     }
 
@@ -202,7 +221,7 @@ class LauncherViewModel(
     private fun hasError() = _output.value.any { it.kind == OutputLine.Kind.ERROR }
 
     private fun clearOutput() {
-        errorJob?.cancel()
+        lingerJob?.cancel()
         _output.value = emptyList()
     }
 
@@ -220,14 +239,18 @@ class LauncherViewModel(
         }
         // Only the latest command's lines are kept (an empty Enter keeps what is there).
         if (result.lines.isEmpty() && !result.clear) return
-        errorJob?.cancel()
         _output.value = result.lines.takeLast(MAX_OUTPUT_LINES)
-        if (hasError()) {
-            val shown = _output.value
-            errorJob = viewModelScope.launch {
-                delay(errorLingerMs)
-                if (_output.value === shown) _output.value = emptyList()
-            }
+        startLinger()
+    }
+
+    /** (Re)starts the countdown that clears the output now showing. */
+    private fun startLinger() {
+        lingerJob?.cancel()
+        val shown = _output.value
+        if (shown.isEmpty()) return
+        lingerJob = viewModelScope.launch {
+            delay(lingerMs(shown))
+            if (_output.value === shown) _output.value = emptyList()
         }
     }
 
@@ -240,9 +263,6 @@ class LauncherViewModel(
 
         /** Shown under the clock until location is allowed; tapping it asks. Fits the screen. */
         const val NEEDS_LOCATION = "weather: tap to allow"
-
-        /** Long enough to read a one-line error. */
-        const val ERROR_LINGER_MS = 4_000L
 
         /** Enough for the help text plus its echo line. */
         const val MAX_OUTPUT_LINES = 24

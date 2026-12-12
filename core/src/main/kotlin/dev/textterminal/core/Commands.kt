@@ -113,6 +113,12 @@ interface LauncherActions {
      */
     fun openAtc(airport: String?, tab: AtcTab?): Boolean = false
 
+    /**
+     * Opens Flight Radar on [view] (map and list when null), at [rangeNm]
+     * when given. False if it could not open.
+     */
+    fun openRadar(view: RadarView?, rangeNm: Int?): Boolean = false
+
     /** The phone's IR blaster, or null if it has none. */
     fun irInfo(): IrInfo? = null
 
@@ -227,11 +233,20 @@ sealed interface Command {
     /** `atc`, `atc ksfo`, `atc wx`, `atc egll freq`: ATC Radio. */
     data class Atc(val airport: String?, val tab: AtcTab?) : Command
 
+    /** `radar` opens Flight Radar; `radar map`, `radar list`, `radar 50` (nm) or both. */
+    data class Radar(val view: RadarView?, val rangeNm: Int?) : Command
+
     /** `ir ...`: the IR remote. */
     data class Ir(val action: IrAction) : Command
 
     /** `icon`, `icon hide alarm`, `icon show wifi`: status bar icons. */
     data class Icon(val action: IconAction) : Command
+
+    /**
+     * `calc 2+3*4`, `= 2+3*4`, or a bare `2+3*4`: the calculator.
+     * `calc help` (or a lone `=`) shows its help.
+     */
+    data class Calc(val expr: String) : Command
 
     /** A known command used wrongly, such as `volume loud`. */
     data class Usage(val message: String) : Command
@@ -298,9 +313,14 @@ object CommandParser {
             return SkySection.named(rest)?.let { Command.Sky(it) } ?: Command.Usage(SKY_USAGE)
         }
         if (word == "atc") return parseAtc(rest)
+        if (word == "radar") return parseRadar(rest)
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
         if (word == "icon" || word == "icons") return IconParser.parse(rest)
+        // `calc` alone stays a search, so it still opens the Calculator app.
+        if (word == "calc" && rest.isNotEmpty()) return Command.Calc(rest)
+        if (text.startsWith("=")) return Command.Calc(text.drop(1).trim())
         parseDevice(word, rest.lowercase())?.let { return it }
+        if (Calc.looksLikeMath(text)) return Command.Calc(text)
         return Command.Search(text)
     }
 
@@ -355,6 +375,22 @@ object CommandParser {
         return Command.NetTools(tab, host)
     }
 
+    /** `radar`, `radar list`, `radar 50`, `radar map 10`, in either order. */
+    private fun parseRadar(rest: String): Command {
+        var view: RadarView? = null
+        var range: Int? = null
+        for (w in rest.split(' ').filter { it.isNotEmpty() }) {
+            val nm = w.lowercase().removeSuffix("nm").toIntOrNull()
+            when {
+                nm != null && range == null && nm in 1..AdsbFeed.MAX_RADIUS_NM -> range = nm
+                nm == null && view == null && RadarView.named(w) != null -> view = RadarView.named(w)
+                else -> return Command.Usage(RADAR_USAGE)
+            }
+        }
+        return Command.Radar(view, range)
+    }
+
+    private const val RADAR_USAGE = "usage: radar [map|list] [nm]"
     private const val NET_USAGE = "usage: nettools [ip|ping|trace|dns|lan] [host]"
     private const val SIGNAL_USAGE = "usage: sigview [cell|gps|wifi|bt]"
     private const val SYSMON_USAGE = "usage: sysmon [cpu|mem|disk|temp|batt]"
@@ -450,6 +486,8 @@ class CommandRunner(
     private val actions: LauncherActions,
     /** Seeds the `hack` joke; tests pass a fixed one. */
     private val random: kotlin.random.Random = kotlin.random.Random.Default,
+    /** Today's date, for saying when the next alarm is. */
+    private val today: () -> java.time.LocalDate = { java.time.LocalDate.now() },
     /** Monotonic milliseconds, for the stopwatch. Last, so tests can pass it as a trailing lambda. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
@@ -458,6 +496,20 @@ class CommandRunner(
 
     /** The IR remotes; the caller saves them when they change. */
     var irRemotes: IrRemotes = IrRemotes()
+
+    /** The last calculator result, which `ans` stands for. */
+    var calcAnswer: Double = 0.0
+
+    /**
+     * What the prompt would work out to if Enter were pressed now, e.g.
+     * `= 14`, or null when [input] isn't a calculation or isn't finished.
+     */
+    fun calcPreview(input: String): String? {
+        val c = CommandParser.parse(input) as? Command.Calc ?: return null
+        if (c.expr.isBlank()) return null
+        val v = Calc.eval(c.expr, calcAnswer) as? Calc.Outcome.Value ?: return null
+        return "= ${Calc.format(v.value)}"
+    }
 
     /** RC5's toggle bit, flipped on every press. */
     private var irToggle = false
@@ -475,14 +527,26 @@ class CommandRunner(
         val heli: SymaChannel? = null,
     )
 
-    fun run(input: String, apps: List<AppEntry>): Result {
+    /** Runs [input]; every line it prints is wrapped to fit the screen ([PromptText.WIDTH]). */
+    fun run(input: String, apps: List<AppEntry>): Result = fitted(runLine(input, apps))
+
+    private fun fitted(r: Result): Result {
+        if (r.lines.none { it.kind != OutputLine.Kind.ECHO && it.text.length > PromptText.WIDTH }) return r
+        return r.copy(
+            lines = r.lines.flatMap { line ->
+                if (line.kind == OutputLine.Kind.ECHO) listOf(line) else PromptText.wrap(line.text).map { OutputLine(it, line.kind) }
+            },
+        )
+    }
+
+    private fun runLine(input: String, apps: List<AppEntry>): Result {
         val echo = OutputLine("> ${input.trim()}", OutputLine.Kind.ECHO)
         return when (val c = CommandParser.parse(input)) {
             is Command.Search -> {
                 if (c.text.isEmpty()) return Result(emptyList())
                 val top = AppFilter.filter(apps, c.text).firstOrNull()
                 if (top == null) {
-                    Result(listOf(echo, error("no app matches '${c.text}'")))
+                    Result(listOf(echo, error("no app '${c.text}'")))
                 } else {
                     actions.launch(top)
                     Result(emptyList())
@@ -490,13 +554,14 @@ class CommandRunner(
             }
             is Command.OnApp -> when (val r = resolveApp(apps, c.target)) {
                 is Resolution.Found -> Result(listOf(echo) + apply(c.verb, r.app))
-                Resolution.Missing -> Result(listOf(echo, error("${c.verb.names[0]}: missing app name (try: ${c.verb.names[0]} camera)")))
-                Resolution.NotFound -> Result(listOf(echo, error("${c.verb.names[0]}: no app matches '${c.target}'")))
+                Resolution.Missing -> Result(listOf(echo, error("${c.verb.names[0]}: which app?"), info("e.g. ${c.verb.names[0]} camera")))
+                Resolution.NotFound -> Result(listOf(echo, error("${c.verb.names[0]}: no app '${c.target}'")))
                 is Resolution.Ambiguous -> Result(
                     listOf(
                         echo,
-                        error("${c.verb.names[0]}: '${c.target}' matches ${r.matches.size} apps: ${r.matches.take(4).joinToString(", ") { it.label }}${if (r.matches.size > 4) ", …" else ""}"),
-                        info("type more of the name, or tap the app"),
+                        error("${c.verb.names[0]}: ${r.matches.size} apps match"),
+                        info("  ${r.matches.take(4).joinToString(", ") { it.label }}${if (r.matches.size > 4) ", …" else ""}"),
+                        info("type more, or tap one"),
                     ),
                 )
             }
@@ -507,7 +572,7 @@ class CommandRunner(
             is Command.Flashlight -> when (actions.setFlashlight(c.on)) {
                 true -> Result(listOf(echo, info("flashlight: on")))
                 false -> Result(listOf(echo, info("flashlight: off")))
-                null -> Result(listOf(echo, error("flashlight: not available")))
+                null -> Result(listOf(echo, error("flashlight: none")))
             }
             is Command.Volume -> {
                 c.percent?.let(actions::setVolumePercent)
@@ -519,29 +584,29 @@ class CommandRunner(
                 } else {
                     when (actions.setBrightnessPercent(c.percent)) {
                         Outcome.DONE -> Result(listOf(echo, info("brightness: ${c.percent}%")))
-                        Outcome.NEEDS_PERMISSION -> Result(listOf(echo, error("brightness: allow 'Modify system settings',"), info("then run it again")))
+                        Outcome.NEEDS_PERMISSION -> Result(listOf(echo, error("brightness: allow"), info("Modify system settings"), info("then run it again")))
                     }
                 }
             }
             is Command.Ringer -> when (actions.setRinger(c.mode)) {
                 Outcome.DONE -> Result(listOf(echo, info("ringer: ${c.mode.name.lowercase()}")))
-                Outcome.NEEDS_PERMISSION -> Result(listOf(echo, error("ringer: allow Do Not Disturb access,"), info("then run it again")))
+                Outcome.NEEDS_PERMISSION -> Result(listOf(echo, error("ringer: allow Do Not"), info("Disturb access, then"), info("run it again")))
             }
             is Command.Leds -> if (c.open) {
-                if (actions.openLedSettings()) Result(listOf(echo)) else Result(listOf(echo, error("leds: no LED settings on this phone")))
+                if (actions.openLedSettings()) Result(listOf(echo)) else Result(listOf(echo, error("leds: none on phone")))
             } else {
                 val status = actions.ledStatus()
                 if (status == null) {
-                    Result(listOf(echo, error("leds: no LED settings on this phone")))
+                    Result(listOf(echo, error("leds: none on phone")))
                 } else {
-                    Result(listOf(echo) + status.map { (k, v) -> info("${k.padEnd(11)} $v") } + info("'leds settings' to change"))
+                    Result(listOf(echo) + status.map { (k, v) -> info(PromptText.fit("${k.padEnd(11)} $v")) } + info("'leds settings' edits"))
                 }
             }
             is Command.Timer -> when {
                 c.seconds == null ->
                     if (actions.showTimers()) Result(listOf(echo)) else Result(listOf(echo, error("timer: no clock app")))
                 actions.startTimer(c.seconds, c.label) ->
-                    Result(listOf(echo, info("timer: ${formatDuration(c.seconds)}${c.label?.let { " ($it)" } ?: ""} started")))
+                    Result(listOf(echo, info("timer: ${formatDuration(c.seconds)}${c.label?.let { " ($it)" } ?: ""}")))
                 else -> Result(listOf(echo, error("timer: no clock app")))
             }
             is Command.Alarm -> Result(listOf(echo) + runAlarm(c.action))
@@ -558,15 +623,15 @@ class CommandRunner(
                 }
             }
             is Command.Add -> when {
-                !actions.findInStore(c.query) -> Result(listOf(echo, error("add: no app store or browser")))
+                !actions.findInStore(c.query) -> Result(listOf(echo, error("add: no app store")))
                 c.query == null -> Result(listOf(echo))
-                else -> Result(listOf(echo, info("add: searching for '${c.query}'")))
+                else -> Result(listOf(echo, info("add: finding '${c.query}'")))
             }
             is Command.StopwatchCmd -> Result(listOf(echo) + runStopwatch(c.action))
             is Command.Wallpaper -> if (actions.setWallpaper(c.style)) {
-                Result(listOf(echo, info("wallpaper: setting lock + home")))
+                Result(listOf(echo, info("wallpaper: setting")))
             } else {
-                Result(listOf(echo, error("wallpaper: not allowed here")))
+                Result(listOf(echo, error("wallpaper: not allowed")))
             }
             is Command.Hack -> Result(listOf(echo, info("hack: just kidding :)")), hack = HackScript.generate(c.target, random))
             is Command.Signal -> if (actions.openSignal(c.section)) {
@@ -602,7 +667,7 @@ class CommandRunner(
             is Command.NetTools -> if (actions.openNetTools(c.tab, c.host)) {
                 Result(listOf(echo))
             } else {
-                Result(listOf(echo, error("nettools: not available")))
+                Result(listOf(echo, error("nettools: unavailable")))
             }
             is Command.Sky -> if (actions.openSky(c.section)) {
                 Result(listOf(echo))
@@ -614,8 +679,14 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("atc: not available")))
             }
+            is Command.Radar -> if (actions.openRadar(c.view, c.rangeNm)) {
+                Result(listOf(echo))
+            } else {
+                Result(listOf(echo, error("radar: not available")))
+            }
             is Command.Ir -> runIr(c.action, echo)
             is Command.Icon -> Result(listOf(echo) + runIcon(c.action))
+            is Command.Calc -> Result(listOf(echo) + runCalc(c.expr))
             is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
             Command.Help -> Result(listOf(echo) + HELP.map(::info))
@@ -633,7 +704,7 @@ class CommandRunner(
             return Result(emptyList())
         }
         val echo = OutputLine("> ${c.verb.names[0]} ${app.label}", OutputLine.Kind.ECHO)
-        return Result(listOf(echo) + apply(c.verb, app))
+        return fitted(Result(listOf(echo) + apply(c.verb, app)))
     }
 
     private fun apply(verb: AppVerb, app: AppEntry): List<OutputLine> = when (verb) {
@@ -646,10 +717,21 @@ class CommandRunner(
             emptyList()
         }
         AppVerb.REMOVE -> if (!app.removable) {
-            listOf(error("rm: cannot remove '${app.label}': system app"))
+            listOf(error("rm: can't, system app"))
         } else {
             actions.uninstall(app)
-            listOf(info("rm: asked Android to remove '${app.label}', confirm on screen"))
+            listOf(info("rm: removing ${app.label}"), info("confirm on screen"))
+        }
+    }
+
+    private fun runCalc(expr: String): List<OutputLine> {
+        if (expr.isBlank() || expr.equals("help", ignoreCase = true)) return Calc.HELP.map(::info)
+        return when (val r = Calc.eval(expr, calcAnswer)) {
+            is Calc.Outcome.Value -> {
+                calcAnswer = r.value
+                listOf(info("= ${Calc.format(r.value)}"))
+            }
+            is Calc.Outcome.Error -> listOf(error("calc: ${r.message}"))
         }
     }
 
@@ -658,7 +740,7 @@ class CommandRunner(
         return when (action) {
             AlarmAction.ShowNext -> {
                 val next = actions.nextAlarm()
-                listOf(info(if (next == null) "alarm: none set" else "next: ${AlarmParser.formatNext(next)}"), info("'alarm list' to see all"))
+                listOf(info(if (next == null) "alarm: none set" else "next: ${AlarmParser.formatNext(next, today())}"), info("'alarm list' for all"))
             }
             AlarmAction.Help -> AlarmParser.HELP.map(::info)
             AlarmAction.List -> if (actions.showAlarms()) emptyList() else noClock
@@ -670,7 +752,7 @@ class CommandRunner(
                 listOf(info("alarm: ${AlarmParser.formatTime(s.hour, s.minute)} $repeat${s.label?.let { " ($it)" } ?: ""}"))
             }
             is AlarmAction.Off -> if (actions.dismissAlarm(action.target)) {
-                listOf(info("alarm: asked Clock to turn it off"))
+                listOf(info("alarm: sent to Clock"))
             } else {
                 noClock
             }
@@ -702,7 +784,7 @@ class CommandRunner(
             is IrAction.Send -> {
                 val r = irRemotes.find(action.remote) ?: return noRemote(action.remote)
                 val b = r.button(action.button)
-                    ?: return lines(error("ir: no button '${action.button}'"), info("'ir show ${r.name}' lists them"))
+                    ?: return lines(error("ir: no button '${action.button}'"), info("see 'ir show ${r.name}'"))
                 lines(pressIr(r, b))
             }
             is IrAction.Show -> {
@@ -761,7 +843,7 @@ class CommandRunner(
         val signal = button.code.signal(irToggle)
         irToggle = !irToggle
         if (!blaster.supports(signal.frequencyHz)) return error("ir: ${signal.frequencyHz / 1000} kHz unsupported")
-        return if (actions.transmitIr(signal)) info("ir: ${remote.name} ${button.name}") else error("ir: send failed")
+        return if (actions.transmitIr(signal)) info(fit("ir: ${remote.name} ${button.name}")) else error("ir: send failed")
     }
 
     private fun formatKhz(ranges: List<IntRange>): String {
@@ -770,35 +852,35 @@ class CommandRunner(
         return if (lo == hi) "$lo kHz" else "$lo-$hi kHz"
     }
 
-    private fun fit(text: String) = if (text.length <= 22) text else text.take(21) + "…"
+    private fun fit(text: String) = PromptText.fit(text)
 
     private fun runStopwatch(action: StopwatchAction?): List<OutputLine> {
         val now = clock()
         val sw = stopwatch
         return when (action) {
             null -> if (sw.isReset) {
-                listOf(info("stopwatch: 0:00.0 (sw start)"))
+                listOf(info("sw: 0:00.0 (sw start)"))
             } else {
-                listOf(info("stopwatch: ${Stopwatch.format(sw.elapsed(now))}${if (sw.isRunning) "" else " stopped"}")) +
+                listOf(info("sw: ${Stopwatch.format(sw.elapsed(now))}${if (sw.isRunning) "" else " stopped"}")) +
                     sw.laps.mapIndexed { i, t -> info("  lap ${i + 1}  ${Stopwatch.format(t)}") }.takeLast(5)
             }
             StopwatchAction.START -> {
                 stopwatch = sw.start(now)
-                listOf(info(if (sw.isRunning) "stopwatch: already running" else "stopwatch: started"))
+                listOf(info(if (sw.isRunning) "sw: already running" else "sw: started"))
             }
             StopwatchAction.STOP -> {
                 stopwatch = sw.stop(now)
-                listOf(info(if (sw.isRunning) "stopwatch: ${Stopwatch.format(stopwatch.elapsed(now))}" else "stopwatch: not running"))
+                listOf(info(if (sw.isRunning) "sw: ${Stopwatch.format(stopwatch.elapsed(now))}" else "sw: not running"))
             }
             StopwatchAction.LAP -> if (!sw.isRunning) {
-                listOf(error("stopwatch: not running"))
+                listOf(error("sw: not running"))
             } else {
                 stopwatch = sw.lap(now)
                 listOf(info("  lap ${stopwatch.laps.size}  ${Stopwatch.format(stopwatch.laps.last())}"))
             }
             StopwatchAction.RESET -> {
                 stopwatch = sw.reset()
-                listOf(info("stopwatch: reset"))
+                listOf(info("sw: reset"))
             }
         }
     }
@@ -835,8 +917,10 @@ class CommandRunner(
             "nettools   ping, dns",
             "sky        sky + time",
             "atc        [airport]",
+            "radar      flights",
             "ir         remote",
             "icon       status bar",
+            "calc       2+3*4",
             "settings   android",
             "clear      clear log",
             "help       this list",

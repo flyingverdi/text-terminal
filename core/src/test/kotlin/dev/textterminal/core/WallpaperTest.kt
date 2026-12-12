@@ -52,13 +52,13 @@ class WallpaperCommandTest {
         val actions = WallpaperActions(allowed = true)
         val r = CommandRunner(actions).run("wallpaper", emptyList())
         assertEquals(listOf(WallpaperStyle.TERMINAL), actions.set)
-        assertEquals(listOf("> wallpaper", "wallpaper: setting lock + home"), r.lines.map { it.text })
+        assertEquals(listOf("> wallpaper", "wallpaper: setting"), r.lines.map { it.text })
     }
 
     @Test
     fun saysSoWhenThePhoneRefuses() {
         val r = CommandRunner(WallpaperActions(allowed = false)).run("wallpaper plain", emptyList())
-        assertEquals(OutputLine("wallpaper: not allowed here", OutputLine.Kind.ERROR), r.lines.last())
+        assertEquals(OutputLine("wallpaper: not allowed", OutputLine.Kind.ERROR), r.lines.last())
     }
 }
 

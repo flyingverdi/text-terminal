@@ -5,12 +5,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.util.Locale
-import kotlin.math.asin
-import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * The ATC Radio side app (`atc`): nearby airports, their radio frequencies
@@ -117,38 +112,11 @@ object AirportDb {
         .map { Nearby(it, Geo.distanceNm(from.latitude, from.longitude, it.latitude, it.longitude), 0.0) }
         .sortedBy { it.distanceNm }
         .take(count)
-        .map { it.copy(bearingDeg = Geo.bearingDeg(from.latitude, from.longitude, it.airport.latitude, it.airport.longitude)) }
+        .map { it.copy(bearingDeg = Geo.bearing(from.latitude, from.longitude, it.airport.latitude, it.airport.longitude)) }
         .toList()
 }
 
 data class Nearby(val airport: Airport, val distanceNm: Double, val bearingDeg: Double)
-
-object Geo {
-    private const val EARTH_RADIUS_NM = 3440.065
-
-    fun distanceNm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-        val p1 = Math.toRadians(lat1)
-        val p2 = Math.toRadians(lat2)
-        val dp = p2 - p1
-        val dl = Math.toRadians(lon2 - lon1)
-        val a = sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2)
-        return 2 * EARTH_RADIUS_NM * asin(sqrt(a.coerceIn(0.0, 1.0)))
-    }
-
-    /** Initial true bearing from the first point to the second, 0..360. */
-    fun bearingDeg(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-        val p1 = Math.toRadians(lat1)
-        val p2 = Math.toRadians(lat2)
-        val dl = Math.toRadians(lon2 - lon1)
-        val y = sin(dl) * cos(p2)
-        val x = cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)
-        return (Math.toDegrees(atan2(y, x)) + 360) % 360
-    }
-
-    private val COMPASS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
-
-    fun compass(deg: Double): String = COMPASS[(((deg % 360) + 360) % 360 / 45 + 0.5).toInt() % 8]
-}
 
 /** Flight category from ceiling and visibility, as on aviation weather maps. */
 enum class FlightCategory { VFR, MVFR, IFR, LIFR }
@@ -476,7 +444,7 @@ object AtcFormat {
         out += AtcLine(" ${latLon(a.latitude, a.longitude)}$elev".take(WIDTH), AtcLine.Kind.DIM)
         if (here != null) {
             val d = Geo.distanceNm(here.latitude, here.longitude, a.latitude, a.longitude)
-            val b = Geo.bearingDeg(here.latitude, here.longitude, a.latitude, a.longitude)
+            val b = Geo.bearing(here.latitude, here.longitude, a.latitude, a.longitude)
             out += AtcLine(
                 " ${distance(d)} ${Geo.compass(b)} of you (${b.roundToInt().toString().padStart(3, '0')}°)",
                 AtcLine.Kind.DIM,

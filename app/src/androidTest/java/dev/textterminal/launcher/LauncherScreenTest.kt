@@ -91,8 +91,8 @@ class LauncherScreenTest {
             AppEntry("Phone", "p.Phone", "Main", removable = false),
     )
 
-    private fun show(weather: WeatherSource? = null, errorLingerMs: Long = 60_000): LauncherViewModel {
-        val viewModel = LauncherViewModel(source, io = Dispatchers.Unconfined, weatherSource = weather, errorLingerMs = errorLingerMs)
+    private fun show(weather: WeatherSource? = null, lingerMs: Long = 60_000): LauncherViewModel {
+        val viewModel = LauncherViewModel(source, io = Dispatchers.Unconfined, weatherSource = weather, lingerMs = { lingerMs })
         rule.setContent {
             TerminalTheme {
                 LauncherRoute(viewModel, now = LocalDateTime.of(2026, 12, 9, 23, 7), onLongPress = {})
@@ -169,7 +169,7 @@ class LauncherScreenTest {
         type("rm calc")
         enter()
         assertEquals(listOf("uninstall Calculator"), source.calls)
-        rule.onNodeWithText("rm: asked Android to remove 'Calculator', confirm on screen").assertIsDisplayed()
+        rule.onNodeWithText("rm: removing").assertIsDisplayed()
     }
 
     @Test
@@ -178,7 +178,7 @@ class LauncherScreenTest {
         type("rm cam")
         enter()
         assertEquals(emptyList<String>(), source.calls)
-        rule.onNodeWithText("rm: 'cam' matches 2 apps: Camera, Bandcamp").assertIsDisplayed()
+        rule.onNodeWithText("rm: 2 apps match").assertIsDisplayed()
     }
 
     @Test
@@ -195,7 +195,7 @@ class LauncherScreenTest {
         type("rm phone")
         enter()
         assertEquals(emptyList<String>(), source.calls)
-        rule.onNodeWithText("rm: cannot remove 'Phone': system app").assertIsDisplayed()
+        rule.onNodeWithText("rm: can't, system app").assertIsDisplayed()
     }
 
     @Test
@@ -206,7 +206,7 @@ class LauncherScreenTest {
             enter()
         }
         assertEquals(listOf("flashlight true", "volume 40", "brightness 20", "ringer VIBRATE", "timer 300", "alarm 7:0"), source.calls)
-        rule.onNodeWithText("alarm: 07:00 AM once").assertIsDisplayed()
+        rule.onNodeWithText("alarm: 7:00 AM once").assertIsDisplayed()
     }
 
     @Test
@@ -359,7 +359,7 @@ class LauncherScreenTest {
         enter()
         type("rm cam")
         enter()
-        rule.onNodeWithText("rm: 'cam' matches 2 apps: Camera, Bandcamp").assertIsDisplayed()
+        rule.onNodeWithText("rm: 2 apps match").assertIsDisplayed()
         rule.onNodeWithText(CommandRunner.HELP.last()).assertDoesNotExist()
     }
 
@@ -368,16 +368,27 @@ class LauncherScreenTest {
         show()
         type("rm cam")
         enter()
-        rule.onNodeWithText("rm: 'cam' matches 2 apps: Camera, Bandcamp").assertIsDisplayed()
+        rule.onNodeWithText("rm: 2 apps match").assertIsDisplayed()
         type("c")
         rule.onNodeWithTag(Tags.OUTPUT).assertDoesNotExist()
     }
 
     @Test
     fun anErrorClearsItselfAfterAFewSeconds() {
-        show(errorLingerMs = 300)
+        show(lingerMs = 300)
         type("rm cam")
         enter()
+        rule.waitUntil(timeoutMillis = 5_000) {
+            rule.onAllNodesWithTag(Tags.OUTPUT).fetchSemanticsNodes().isEmpty()
+        }
+    }
+
+    @Test
+    fun helpClearsItselfToo() {
+        show(lingerMs = 300)
+        type("help")
+        enter()
+        rule.onNodeWithText(CommandRunner.HELP.last()).assertIsDisplayed()
         rule.waitUntil(timeoutMillis = 5_000) {
             rule.onAllNodesWithTag(Tags.OUTPUT).fetchSemanticsNodes().isEmpty()
         }
