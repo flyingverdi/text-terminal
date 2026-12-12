@@ -195,7 +195,7 @@ class LauncherScreenTest {
         type("rm phone")
         enter()
         assertEquals(emptyList<String>(), source.calls)
-        rule.onNodeWithText("rm: cannot remove 'Phone': system app").assertIsDisplayed()
+        rule.onNodeWithText("rm: can't, system app").assertIsDisplayed()
     }
 
     @Test
@@ -206,7 +206,7 @@ class LauncherScreenTest {
             enter()
         }
         assertEquals(listOf("flashlight true", "volume 40", "brightness 20", "ringer VIBRATE", "timer 300", "alarm 7:0"), source.calls)
-        rule.onNodeWithText("alarm: 07:00 AM once").assertIsDisplayed()
+        rule.onNodeWithText("alarm: 7:00 AM once").assertIsDisplayed()
     }
 
     @Test
