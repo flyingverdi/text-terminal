@@ -169,7 +169,7 @@ class LauncherScreenTest {
         type("rm calc")
         enter()
         assertEquals(listOf("uninstall Calculator"), source.calls)
-        rule.onNodeWithText("rm: asked Android to remove 'Calculator', confirm on screen").assertIsDisplayed()
+        rule.onNodeWithText("rm: removing").assertIsDisplayed()
     }
 
     @Test
@@ -178,7 +178,7 @@ class LauncherScreenTest {
         type("rm cam")
         enter()
         assertEquals(emptyList<String>(), source.calls)
-        rule.onNodeWithText("rm: 'cam' matches 2 apps: Camera, Bandcamp").assertIsDisplayed()
+        rule.onNodeWithText("rm: 2 apps match").assertIsDisplayed()
     }
 
     @Test
@@ -195,7 +195,7 @@ class LauncherScreenTest {
         type("rm phone")
         enter()
         assertEquals(emptyList<String>(), source.calls)
-        rule.onNodeWithText("rm: cannot remove 'Phone': system app").assertIsDisplayed()
+        rule.onNodeWithText("rm: can't, system app").assertIsDisplayed()
     }
 
     @Test
@@ -206,7 +206,7 @@ class LauncherScreenTest {
             enter()
         }
         assertEquals(listOf("flashlight true", "volume 40", "brightness 20", "ringer VIBRATE", "timer 300", "alarm 7:0"), source.calls)
-        rule.onNodeWithText("alarm: 07:00 AM once").assertIsDisplayed()
+        rule.onNodeWithText("alarm: 7:00 AM once").assertIsDisplayed()
     }
 
     @Test
@@ -359,7 +359,7 @@ class LauncherScreenTest {
         enter()
         type("rm cam")
         enter()
-        rule.onNodeWithText("rm: 'cam' matches 2 apps: Camera, Bandcamp").assertIsDisplayed()
+        rule.onNodeWithText("rm: 2 apps match").assertIsDisplayed()
         rule.onNodeWithText(CommandRunner.HELP.last()).assertDoesNotExist()
     }
 
@@ -368,7 +368,7 @@ class LauncherScreenTest {
         show()
         type("rm cam")
         enter()
-        rule.onNodeWithText("rm: 'cam' matches 2 apps: Camera, Bandcamp").assertIsDisplayed()
+        rule.onNodeWithText("rm: 2 apps match").assertIsDisplayed()
         type("c")
         rule.onNodeWithTag(Tags.OUTPUT).assertDoesNotExist()
     }

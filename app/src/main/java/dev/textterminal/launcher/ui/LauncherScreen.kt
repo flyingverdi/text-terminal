@@ -37,6 +37,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -107,6 +108,8 @@ fun LauncherScreen(
         Text(
             text = if (apps.isEmpty() && filter.isNotBlank()) "# no match for '${filter.trim()}'" else "# ${apps.size} apps",
             style = TerminalText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             color = if (apps.isEmpty() && filter.isNotBlank()) Gotham.red else Gotham.comment,
             modifier = Modifier.padding(bottom = 6.dp).testTag(Tags.COUNT),
         )
@@ -160,7 +163,8 @@ private fun AppRow(
             .testTag(Tags.app(app)),
     ) {
         Text("> ", style = TerminalText, color = accent)
-        Text(highlightMatch(app.label, query), style = TerminalText)
+        // One line per app: a long name is cut with … rather than wrapped.
+        Text(highlightMatch(app.label, query), style = TerminalText, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -184,9 +188,13 @@ private fun OutputLog(lines: List<OutputLine>) {
     ) {
         items(lines.size) { i ->
             val line = lines[i]
+            // Command output is already wrapped to fit; the echo of a long
+            // typed line is cut with … instead of taking two lines.
             Text(
                 text = line.text,
                 style = TerminalText,
+                maxLines = if (line.kind == OutputLine.Kind.ECHO) 1 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
                 color = when (line.kind) {
                     OutputLine.Kind.ECHO -> Gotham.comment
                     OutputLine.Kind.INFO -> Gotham.foregroundDim
@@ -234,9 +242,10 @@ private fun weatherLine1(w: Weather): AnnotatedString = buildAnnotatedString {
     addStyle(SpanStyle(color = skyColor(WeatherCodes.sky(w.code))), 0, symbolEnd)
     val tempEnd = text.indexOf(' ', symbolEnd + 1)
     addStyle(SpanStyle(color = Gotham.yellow), symbolEnd + 1, tempEnd)
-    val rh = text.lastIndexOf(" rh")
+    // The humidity is left off when the line is too long.
+    val rh = text.lastIndexOf(" rh").takeIf { it >= 0 } ?: text.length
     addStyle(SpanStyle(color = Gotham.foreground), tempEnd + 1, rh)
-    addStyle(SpanStyle(color = Gotham.comment), rh + 1, text.length)
+    if (rh < text.length) addStyle(SpanStyle(color = Gotham.comment), rh + 1, text.length)
 }
 
 /** Same text as [WeatherFormat.line2], coloured piece by piece. */
@@ -343,7 +352,7 @@ private fun LauncherScreenPreview() {
         LauncherScreen(
             apps = listOf("Calculator", "Camera", "Clock", "Maps", "Phone").map { AppEntry(it, "p.$it", "Main") },
             query = "",
-            output = listOf(OutputLine("> rm cam", OutputLine.Kind.ECHO), OutputLine("rm: 'cam' matches 2 apps", OutputLine.Kind.ERROR)),
+            output = listOf(OutputLine("> rm cam", OutputLine.Kind.ECHO), OutputLine("rm: 2 apps match", OutputLine.Kind.ERROR), OutputLine("  Camera, Bandcamp", OutputLine.Kind.INFO)),
             now = LocalDateTime.of(2026, 12, 9, 23, 7),
             onQueryChange = {},
             onSubmit = {},

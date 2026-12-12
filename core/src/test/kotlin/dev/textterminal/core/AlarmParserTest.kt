@@ -7,9 +7,11 @@ import java.time.DayOfWeek.SUNDAY
 import java.time.DayOfWeek.THURSDAY
 import java.time.DayOfWeek.TUESDAY
 import java.time.DayOfWeek.WEDNESDAY
+import java.time.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class AlarmParserTest {
     @Test
@@ -71,8 +73,19 @@ class AlarmParserTest {
 
     @Test
     fun formatting() {
-        assertEquals("06:30 AM", AlarmParser.formatTime(6, 30))
+        assertEquals("6:30 AM", AlarmParser.formatTime(6, 30))
         assertEquals("mon wed fri", AlarmParser.formatDays(setOf(FRIDAY, MONDAY, WEDNESDAY)))
         assertEquals("weekdays", AlarmParser.formatDays(setOf(MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY)))
+    }
+
+    @Test
+    fun nextAlarmSaysTheDayBriefly() {
+        val today = java.time.LocalDate.of(2026, 12, 8)
+        fun at(day: Int, h: Int) = LocalDateTime.of(2026, 12, day, h, 30)
+        assertEquals("6:30 AM today", AlarmParser.formatNext(at(8, 6), today))
+        assertEquals("6:30 AM tmrw", AlarmParser.formatNext(at(9, 6), today))
+        assertEquals("10:30 PM Mon", AlarmParser.formatNext(at(14, 22), today))
+        assertEquals("10:30 PM 12/15", AlarmParser.formatNext(at(15, 22), today))
+        assertTrue("next: ${AlarmParser.formatNext(at(15, 22), today)}".length <= PromptText.WIDTH)
     }
 }
