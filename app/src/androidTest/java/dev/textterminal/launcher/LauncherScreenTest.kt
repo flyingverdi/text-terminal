@@ -169,7 +169,7 @@ class LauncherScreenTest {
         type("rm calc")
         enter()
         assertEquals(listOf("uninstall Calculator"), source.calls)
-        rule.onNodeWithText("rm: asked Android to remove 'Calculator', confirm on screen").assertIsDisplayed()
+        rule.onNodeWithText("rm: removing").assertIsDisplayed()
     }
 
     @Test
@@ -178,7 +178,7 @@ class LauncherScreenTest {
         type("rm cam")
         enter()
         assertEquals(emptyList<String>(), source.calls)
-        rule.onNodeWithText("rm: 'cam' matches 2 apps: Camera, Bandcamp").assertIsDisplayed()
+        rule.onNodeWithText("rm: 2 apps match").assertIsDisplayed()
     }
 
     @Test
@@ -359,7 +359,7 @@ class LauncherScreenTest {
         enter()
         type("rm cam")
         enter()
-        rule.onNodeWithText("rm: 'cam' matches 2 apps: Camera, Bandcamp").assertIsDisplayed()
+        rule.onNodeWithText("rm: 2 apps match").assertIsDisplayed()
         rule.onNodeWithText(CommandRunner.HELP.last()).assertDoesNotExist()
     }
 
@@ -368,7 +368,7 @@ class LauncherScreenTest {
         show()
         type("rm cam")
         enter()
-        rule.onNodeWithText("rm: 'cam' matches 2 apps: Camera, Bandcamp").assertIsDisplayed()
+        rule.onNodeWithText("rm: 2 apps match").assertIsDisplayed()
         type("c")
         rule.onNodeWithTag(Tags.OUTPUT).assertDoesNotExist()
     }

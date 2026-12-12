@@ -744,7 +744,7 @@ class CommandRunner(
         val signal = button.code.signal(irToggle)
         irToggle = !irToggle
         if (!blaster.supports(signal.frequencyHz)) return error("ir: ${signal.frequencyHz / 1000} kHz unsupported")
-        return if (actions.transmitIr(signal)) info("ir: ${remote.name} ${button.name}") else error("ir: send failed")
+        return if (actions.transmitIr(signal)) info(fit("ir: ${remote.name} ${button.name}")) else error("ir: send failed")
     }
 
     private fun formatKhz(ranges: List<IntRange>): String {
