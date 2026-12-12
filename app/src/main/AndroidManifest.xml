@@ -47,6 +47,14 @@
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
+    <!--
+        sigview's walk/drive log keeps the radios listening with the screen
+        off, as a location foreground service with a notification to stop it.
+        Its CSV goes to Download/ through MediaStore, which needs no permission.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- nettools: reads the current network's addresses, gateway and DNS. Granted at install. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -108,6 +116,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".SignalLogService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
 
         <!--
             BLE Scanner (`blescan`): nearby Bluetooth LE devices and a tracker
