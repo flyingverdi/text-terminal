@@ -1,7 +1,9 @@
 # text-terminal
 
 A terminal-style, text-only home screen for Android 16 on the Unihertz Jelly Star.
-Apps are listed alphabetically as text, using the [Gotham](https://terminalcolors.com/themes/gotham/default/) colour scheme.
+Apps are listed alphabetically as text, using the [Gotham](https://terminalcolors.com/themes/gotham/default/) colour scheme,
+with a command prompt and a set of side apps for poking at the phone's radios and sensors.
+Made for the Jelly Star's 3" screen (lines are kept to 22 characters), but it runs on any Android 13+ phone.
 
 ```
 [11:07 PM] 12/09/2026
@@ -12,12 +14,29 @@ Apps are listed alphabetically as text, using the [Gotham](https://terminalcolor
 > cam_
 ```
 
-## What works now
+## Features
 
-- Alphabetical app list (locale-aware, case-insensitive), updated live when apps are installed or removed. The launcher's side apps, Signal Viewer, Sky and Time, Flight Radar, ATC Radio, System Monitor, IR Remote and Audio Scope, are listed too; they can't be `rm`ed, since that would remove the launcher.
+- Alphabetical app list (locale-aware, case-insensitive), updated live when apps are installed or removed. The launcher's side apps are listed too; they can't be `rm`ed, since that would remove the launcher.
 - Tap to open an app, long-press for its App info page.
 - Type at the `>` prompt (blinking block cursor) to filter; Enter opens the top match. Pressing Home clears the prompt.
-- 12-hour clock with AM/PM and mm/dd/yyyy date.
+- 12-hour clock with AM/PM and mm/dd/yyyy date, and two weather lines.
+- Commands at the prompt: flashlight, volume, timers, alarms, a stopwatch, a calculator, an IR remote and more (see below).
+
+Side apps, each also in the app list and opened by its command:
+
+| App | Command | What it shows |
+| --- | --- | --- |
+| Signal Viewer | `sigview` | Cell towers, GNSS satellites, Wi-Fi and Bluetooth, with charts and a walk/drive log |
+| Sensor Viewer | `sensors` | Motion and environment sensors, compass and bubble level |
+| System Monitor | `sysmon` | CPU, memory, storage, temperatures and battery |
+| Audio Scope | `scope` | Microphone sound level meter and spectrum analyser |
+| BLE Scanner | `blescan` | Nearby Bluetooth LE devices and a tracker detector |
+| NFC Reader | `nfcview` | A tapped card or tag's type, ID and data |
+| Network Tools | `nettools` | Ping, traceroute, DNS, public IP and a LAN scan |
+| Sky and Time | `sky` | Sun, Moon, ISS passes and GPS clock accuracy |
+| Radar | `radar` | Aircraft overhead from public ADS-B feeds |
+| ATC | `atc` | Nearby airports, frequencies and METAR/TAF |
+| IR Remote | `ir` | TV and receiver remotes through the IR blaster |
 
 ## Weather
 
@@ -62,17 +81,21 @@ Type at the `>` prompt. Anything that isn't a command filters the list, and Ente
 | `wallpaper [plain]` | Sets the lock screen to the launcher's divider and prompt and the home wallpaper to its background (see below); `plain` sets the plain background on both |
 | `hack [target]` | Just for fun: a green-on-black "movie hacking" screen that types out fake scans, password cracking and decryption, then ACCESS GRANTED. Nothing real happens. Tap to skip to the end, tap again (or Back) to close. |
 | `sigview [cell\|gps\|wifi\|bt]` | Opens Signal Viewer (also in the app list). Each radio starts with a summary (satellites used and seen per constellation with average and best C/N0, GNSS bands, cell counts by technology with a plain-words grade for the serving cell, Wi-Fi networks per band and the busiest channels, near and far Bluetooth devices), then a table with column headings and strength bars coloured red to green: cell towers (serving cell first, with band, PCI, channel, RSRP, RSRQ and SNR), GNSS satellites (constellation, band, elevation, azimuth, C/N0, `*` = used in the fix), Wi-Fi networks (RSSI, channel, band) and nearby Bluetooth LE devices. Charts: an ASCII sky plot of where the satellites are (letter per constellation, capitals used in the fix, same colours as the sys column), 10-minute sparklines of serving-cell and connected Wi-Fi strength, and a Wi-Fi channel map (crowding bar per 2.4 GHz channel, networks per non-DFS 5 GHz channel, quietest channel in each band). Extras: the serving LTE tower's site and sector, band frequency and timing-advance distance, the neighbour cells, recent handoffs; GPS speed, heading, vertical accuracy, time to first fix and whether L5 is heard. `[log]` under the tabs records a walk or drive: a CSV row every 5 s (position, speed, satellites, serving cell, Wi-Fi, Bluetooth counts) into Download/, kept going with the screen off by a notification you can stop it from. Asks for precise location and nearby-devices access the first time. The radios are only scanned while the screen is open or a log is recording. Tap the tabs to show one radio. Typing `signal` still opens the Signal app. |
+| `sensors [lvl\|imu\|mag\|env]` | Opens Sensor Viewer (also in the app list): the phone's motion and environment sensors, live, with sparklines. `lvl`: a bubble and tube level with tilt angles; `imu`: accelerometer and gyroscope; `mag`: magnetometer and a compass heading; `env`: pressure, light and proximity, whichever the phone has. Needs no permissions; sensors are only read while the screen is open. |
+| `nfcview` | Opens NFC Reader (also in the app list). Tap a card or tag on the back of the phone to see its chip type, ID, memory and NDEF records (links, text, Wi-Fi and contact cards). Bank cards show only the payment app's name, never the card number. Read-only: nothing is written to tags. Only reads while the screen is open. |
 | `sysmon [cpu\|mem\|disk\|temp\|batt]` | Opens System Monitor (also in the app list), a `top`-style screen refreshed every second while open: phone model, Android version, chip and uptime; CPU clock per core with a history sparkline (true load when Android shares `/proc/stat`, which it usually hides from apps); RAM and zram use; free space on internal storage and any SD card; Android's thermal status and headroom, battery temperature and any thermal zones the phone lets apps read; battery level, charge state, current (mA, + while charging) and watts with a sparkline, time to full or to empty, voltage, health, charge cycles (Android 14+) and estimated capacity. Other apps' processes need root, so they aren't shown. Tap the tabs to show one part. |
 | `scope` | Opens Audio Scope (also in the app list): a microphone sound level meter and spectrum analyser. The meter shows the level in dBA (or flat dBZ, tap `[dBA]`), a bar with a peak marker coloured green, yellow and red, min / average (Leq) / max since the last reset, the last 9 seconds as a ramp, and what the level is like in plain words. The spectrum shows 24 bars from 40 Hz to 16 kHz with falling peak markers, plus the loudest tone with its musical note (`tone 440 Hz  A4 +0c`). `[hold]` freezes the screen, `[reset]` clears the statistics, `[-]` `[+]` adjust the calibration (dB SPL is estimated as dBFS + 120 by default; set it against a known meter). Asks for microphone access the first time; the mic is only on while the screen is open and nothing is recorded. |
 | `blescan [trackers]` | Opens BLE Scanner (also in the app list): nearby Bluetooth LE devices with signal strength, maker (from the advertised company id or service), what they are (AirPods, Fast Pair, iBeacon, Eddystone, heart rate strap and so on) and their advertised services. Tap a device for its address, rough distance, advert rate, services and raw advert bytes. The tracker detector lists Find My (AirTag), SmartTag, Tile, Find Hub and other tags, says whether a Find My tag is away from its owner, and warns when one not next to its owner has been with you for 10 minutes. It only scans while the screen is open, so keep it open to watch. `blescan trackers` opens on the tracker list. |
 | `nettools [ip\|ping\|trace\|dns\|lan] [host]` | Opens Network Tools (also in the app list). `ip`: this network's address, gateway, DNS and IPv6, plus your public IP, ISP and rough location from ipinfo.io. `ping`: live replies with TTL, time bars coloured by latency, loss, min/avg/max and jitter (runs until you tap stop or leave). `trace`: traceroute hop by hop, with router names. `dns`: A, AAAA, CNAME, MX, NS and TXT records with TTLs, or the PTR name for an IP. `lan`: scans the Wi-Fi subnet (up to a /24) for devices, with names from the router and hints from open ports (http, ssh, smb, cast, printer, iphone). `nettools ping 1.1.1.1` opens straight on a result. |
 | `sky [sun\|moon\|iss\|clock]` | Opens Sky and Time (also in the app list), worked out on the phone from its location. **Sun:** up or down now with altitude and azimuth, civil dawn, sunrise, solar noon, sunset, dusk and day length with the change since yesterday. **Moon:** phase and % lit, age, next moonrise and moonset, and the dates of the next new, first quarter, full and last quarter. **ISS:** where it is over the Earth, its height and speed, where it is from you, and passes over 10 degrees for the next two days (day, rise time, length, highest elevation, direction; `*` = sunlit against a dark sky, so you can see it). Orbit data comes from CelesTrak and is kept for 6 hours; the passes are computed with SGP4. **Clock:** local, UTC and GPS time, and how far the phone's clock is from GPS time (from the GNSS chip's clock when it reports one, otherwise a GPS fix, good to about a second) and from Android's network time. Asks for precise location the first time; GPS only runs while the screen is open. |
-| `atc [airport] [near\|freq\|wx]` | Opens ATC Radio (also in the app list). **Near:** the 6 nearest towered airports and the 8 nearest untowered ones, with distance, direction and the tower (or CTAF) frequency; tap one to pick it. **Freq:** the picked airport's name, position and every published frequency in the order a flight uses them (ATIS, clearance, ground, tower, departure, approach, center), with a radio face showing the one you tap. **Wx:** its latest METAR decoded (flight category VFR/MVFR/IFR/LIFR in colour, wind, visibility, clouds, ceiling, weather in words, temperature, altimeter) and its TAF split by group, from NOAA's aviationweather.gov, refreshed every 5 minutes while showing. `atc ksfo`, `atc sfo` or `atc lhr` opens an airport by ICAO, IATA or FAA code. **Listen** opens the airport on LiveATC.net (its own player) or in the LiveATC app if installed: LiveATC's terms don't allow other apps to play or link to its streams, so audio isn't played inside the launcher. Airports and frequencies come from OurAirports (public domain), bundled with the app (`scripts/build-airports.py` rebuilds the list). Asks for location the first time; it only uses the last or one quick network fix, no GPS. |
-| `radar [map\|list] [nm]` | Opens Flight Radar (also in the app list): aircraft around you from the free public ADS-B feeds at adsb.lol (airplanes.live if that fails), asked every 5 s while the screen is open. A summary (how many in range, when last updated, the nearest, highest and fastest), any aircraft squawking 7500/7600/7700 or declaring an emergency in red, then an ASCII **map** (north up, you as `+` in the middle, dotted rings at the range and half of it, each aircraft as its list number coloured by height: grey on the ground, green under 10,000 ft, yellow under 25,000 ft, cyan above) and a **list**, nearest first: callsign, height (`35k`, `8.2k`, `gnd`) with `^` climbing or `v` descending, speed in knots, distance in nm and direction from you, then the airline (from the callsign's ICAO prefix, e.g. `UAL` = United) and the aircraft in words (`Boeing 737 MAX 8`), from tables built into the app so they work offline. Private flights show the aircraft and registration. Tap a flight for its type code, registration, track, exact height and climb rate, squawk, ICAO address, position and age. Aircraft move on smoothly between updates from their speed and track. Tap `<25nm>` to step the range through 5, 10, 25, 50, 100 and 250 nm (remembered); `radar 50` opens at 50 nm. Uses approximate location (no GPS) and only while open. |
+| `atc [airport] [near\|freq\|wx]` | Opens ATC (also in the app list). **Near:** the 6 nearest towered airports and the 8 nearest untowered ones, with distance, direction and the tower (or CTAF) frequency; tap one to pick it. **Freq:** the picked airport's name, position and every published frequency in the order a flight uses them (ATIS, clearance, ground, tower, departure, approach, center), with a radio face showing the one you tap. **Wx:** its latest METAR decoded (flight category VFR/MVFR/IFR/LIFR in colour, wind, visibility, clouds, ceiling, weather in words, temperature, altimeter) and its TAF split by group, from NOAA's aviationweather.gov, refreshed every 5 minutes while showing. `atc ksfo`, `atc sfo` or `atc lhr` opens an airport by ICAO, IATA or FAA code. **Listen** opens the airport on LiveATC.net (its own player) or in the LiveATC app if installed: LiveATC's terms don't allow other apps to play or link to its streams, so audio isn't played inside the launcher. Airports and frequencies come from OurAirports (public domain), bundled with the app (`scripts/build-airports.py` rebuilds the list). Asks for location the first time; it only uses the last or one quick network fix, no GPS. |
+| `radar [map\|list] [nm]` | Opens Radar (also in the app list): aircraft around you from the free public ADS-B feeds at adsb.lol (airplanes.live if that fails), asked every 5 s while the screen is open. A summary (how many in range, when last updated, the nearest, highest and fastest), any aircraft squawking 7500/7600/7700 or declaring an emergency in red, then an ASCII **map** (north up, you as `+` in the middle, dotted rings at the range and half of it, each aircraft as its list number coloured by height: grey on the ground, green under 10,000 ft, yellow under 25,000 ft, cyan above) and a **list**, nearest first: callsign, height (`35k`, `8.2k`, `gnd`) with `^` climbing or `v` descending, speed in knots, distance in nm and direction from you, then the airline (from the callsign's ICAO prefix, e.g. `UAL` = United) and the aircraft in words (`Boeing 737 MAX 8`), from tables built into the app so they work offline. Private flights show the aircraft and registration. Tap a flight for its type code, registration, track, exact height and climb rate, squawk, ICAO address, position and age. Aircraft move on smoothly between updates from their speed and track. Tap `<25nm>` to step the range through 5, 10, 25, 50, 100 and 250 nm (remembered); `radar 50` opens at 50 nm. Uses approximate location (no GPS) and only while open. |
 | `ir [remote] [button]` | IR remote (also `remote`, and IR Remote in the app list, which runs `ir` and leaves `ir ` typed). `ir` shows whether the phone's IR blaster is ready and lists remotes; `ir lg` opens a full-screen remote (tap a button to send, hold to repeat); `ir lg power` sends one button. See below. |
 | `icon [hide\|show <name>]` | Hides or shows status bar icons. `icon` lists the hidden ones; `icon hide alarm`, `icon show wifi` (several names at once work); `icon reset` goes back to the phone's default; `icon names` lists slot names. Needs a one-time grant from a computer, see below. |
 | `calc <sum>` | Calculator. `calc 2+3*4` prints `= 14`; a bare sum such as `12*4` or `(3+4)/2` works too, and `= <sum>` does the same. While you type a sum, its answer shows in green in place of the app count. `+ - * / ^`, `x` `×` `÷`, brackets (`2(3+4)` multiplies), `mod`, `%` as percent (`80*15%` is 12), `!` factorial, sqrt, cbrt, abs, round, floor, ceil, ln, log, log2, exp, sin, cos, tan, asin, acos, atan (in degrees), `pi`, `e`, and `ans` for the last answer (`ans*2`). `calc help` lists all this; `calc` alone still opens your Calculator app. |
 | `settings` | Android settings |
+| `about` | Version, licence and where the data comes from |
+| `crash [clear]` | If the launcher or a side app crashed, shows when and where; `clear` forgets it. After a crash the home screen says so once. The log stays on the phone. |
 | `clear` | Clear the output |
 | `help` | List the commands |
 
@@ -147,28 +170,94 @@ the helicopter's channel switch is on B. The protocol is from hobbyists' reverse
 
 - The clock listens to the system's once-a-minute tick, and only while the home screen is visible.
 - The app list is reloaded only when the system reports a package change. Nothing polls.
+- Side apps only scan, listen or fetch while their screen is open. The one exception is Signal Viewer's log, which shows a notification while it runs.
 
 ## Layout
 
-- `core/` is plain Kotlin with no Android code: sorting, filtering, clock formatting and the palette. Its unit tests run in seconds on any machine.
-- `app/` is the Android launcher (Jetpack Compose). `LauncherScreen` is stateless so UI tests can drive it with fake apps.
+- `core/` is plain Kotlin with no Android code: the command parser (`Commands.kt`), and the parsing, maths and text layout for every side app. Its unit tests run in seconds on any machine.
+- `app/` is the Android launcher (Jetpack Compose). Each side app is its own Activity, with a source class that reads the phone and a stateless screen that UI tests drive with fake data.
 
 ## Tests
 
 ```
 ./gradlew test                      # core unit tests
-./gradlew lintDebug assembleDebug   # lint and build the APK
+./gradlew lintDebug assembleDebug   # lint and build the debug APK
+./gradlew assembleRelease           # release APK (signed if set up, see Releases)
 ./gradlew connectedDebugAndroidTest # UI tests, needs a device or emulator
 ```
 
-CI runs all three on every push and pull request.
+CI runs these on every push and pull request.
 
 ## Install on the phone
 
-Build with `./gradlew assembleDebug`, install `app/build/outputs/apk/debug/app-debug.apk`,
-then press Home and choose **text-terminal** as the default home app.
+Download the APK from [Releases](https://github.com/flyingverdi/text-terminal/releases), open it on the phone
+(allow installing from your browser or file manager when asked), then press Home and choose **text-terminal**
+as the default home app. Or install it from a computer with `adb install -r text-terminal-v1.0.0.apk`
+(`-r` keeps your settings when updating).
 
-## Planned
+A release APK can't be installed over a debug build you built yourself (they are signed with different keys):
+uninstall the debug build first. That clears the launcher's saved data (IR remotes, stopwatch, Audio Scope
+calibration), and the `icon` grant has to be given again.
 
-- Weather line (slow refresh to save battery)
-- Side apps: FM radio tuner, radio/signal info
+## Permissions
+
+Each is asked for only when the feature that needs it is first used, unless noted.
+
+| Permission | Used by |
+| --- | --- |
+| Approximate location | Weather, ATC, Radar |
+| Precise location | Signal Viewer, BLE Scanner, Sky and Time (GPS only while open) |
+| Nearby devices (Wi-Fi, Bluetooth scan) | Signal Viewer, BLE Scanner |
+| Microphone | Audio Scope (nothing is recorded) |
+| Notifications, location foreground service | Signal Viewer's walk/drive log |
+| Modify system settings | `brightness` |
+| Do Not Disturb access | `silence`, `vibrate` |
+| Internet, network state, NFC, IR, set wallpaper, set alarm, delete packages | Granted at install |
+| `WRITE_SECURE_SETTINGS` | `icon`, granted once over adb |
+
+## Data sources and credits
+
+The launcher has no account, ads or analytics, and sends nothing about you anywhere. Some features fetch
+public data while their screen is open:
+
+- Weather: [Open-Meteo](https://open-meteo.com), [CC BY 4.0](https://open-meteo.com/en/license). Free for non-commercial use.
+- Aircraft: [adsb.lol](https://adsb.lol) and [airplanes.live](https://airplanes.live) (non-commercial use only).
+- Airports and frequencies: [OurAirports](https://ourairports.com/data/), public domain, bundled with the app.
+- METAR and TAF: [aviationweather.gov](https://aviationweather.gov) (NOAA).
+- ISS orbit: [CelesTrak](https://celestrak.org).
+- Public IP and ISP: [ipinfo.io](https://ipinfo.io) (free tier, no key).
+- ATC audio: [LiveATC.net](https://www.liveatc.net), opened in its own site or app; this app never plays its streams.
+- Built-in Vizio and Pioneer IR remotes: [Flipper-IRDB](https://github.com/UberGuidoZ/Flipper-IRDB), CC0.
+- Colours: [Gotham](https://terminalcolors.com/themes/gotham/default/).
+
+`about` on the phone lists these too. These services are free and run by volunteers or public bodies;
+please keep to their terms if you build on this.
+
+## Releases
+
+Version numbers are in `app/build.gradle.kts` (`versionName`, and `versionCode`, which must go up every release).
+Pushing a tag such as `v1.0.0` runs `.github/workflows/release.yml`, which builds a signed APK and attaches it to a
+GitHub release. It needs four repository secrets: `KEYSTORE_BASE64` (the keystore file, base64 encoded),
+`KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
+
+To make a key once, and keep it and its passwords safe (losing it means users must uninstall to update):
+
+```
+keytool -genkeypair -v -keystore release.jks -alias text-terminal -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 release.jks     # paste the output into the KEYSTORE_BASE64 secret
+```
+
+To sign locally instead, create `keystore.properties` in the project root (it is git-ignored):
+
+```
+storeFile=/path/to/release.jks
+storePassword=...
+keyAlias=text-terminal
+keyPassword=...
+```
+
+then run `./gradlew assembleRelease`. Without either, `assembleRelease` builds an unsigned APK.
+
+## License
+
+[MIT](LICENSE). Third-party data keeps its own terms, listed above.

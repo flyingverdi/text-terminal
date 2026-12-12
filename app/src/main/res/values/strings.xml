@@ -10,8 +10,8 @@
     <string name="ble_scanner">BLE Scanner</string>
     <string name="network_tools">Network Tools</string>
     <string name="sky_and_time">Sky and Time</string>
-    <string name="atc_radio">ATC Radio</string>
-    <string name="flight_radar">Flight Radar</string>
+    <string name="atc_radio">ATC</string>
+    <string name="flight_radar">Radar</string>
     <!-- Signal Viewer's walk/drive log notification. -->
     <string name="signal_log_channel">Signal log</string>
     <string name="signal_log_title">Logging signal</string>

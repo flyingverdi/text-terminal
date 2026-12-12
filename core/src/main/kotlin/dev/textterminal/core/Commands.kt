@@ -142,6 +142,15 @@ interface LauncherActions {
 
     /** This app's package name, for the adb grant line. */
     fun ownPackage(): String = "dev.textterminal.launcher"
+
+    /** The installed version name, e.g. `1.0.0`, for `about`. */
+    fun appVersion(): String = ""
+
+    /** The last crash the app saved (see [CrashReport]), or null if none. */
+    fun lastCrash(): String? = null
+
+    /** Forgets the saved crash. */
+    fun clearCrash() {}
 }
 
 enum class StopwatchAction { START, STOP, LAP, RESET }
@@ -251,6 +260,12 @@ sealed interface Command {
     /** A known command used wrongly, such as `volume loud`. */
     data class Usage(val message: String) : Command
     data object Clear : Command
+
+    /** `about`: version, licence and data credits. */
+    data object About : Command
+
+    /** `crash` shows the last saved crash; `crash clear` forgets it. */
+    data class Crash(val clear: Boolean) : Command
     data object Help : Command
 }
 
@@ -261,7 +276,12 @@ enum class AppVerb(val names: List<String>) {
 }
 
 object CommandParser {
-    private val noArg = mapOf("settings" to Command.Settings, "clear" to Command.Clear, "help" to Command.Help)
+    private val noArg = mapOf(
+        "settings" to Command.Settings,
+        "clear" to Command.Clear,
+        "help" to Command.Help,
+        "about" to Command.About,
+    )
     private val verbs = AppVerb.entries.flatMap { v -> v.names.map { it to v } }.toMap()
 
     /**
@@ -283,6 +303,13 @@ object CommandParser {
                 "" -> Command.WeatherCmd(refresh = false)
                 "refresh", "update", "now" -> Command.WeatherCmd(refresh = true)
                 else -> Command.Usage("usage: weather [refresh]")
+            }
+        }
+        if (word == "crash") {
+            return when (rest.lowercase()) {
+                "" -> Command.Crash(clear = false)
+                "clear" -> Command.Crash(clear = true)
+                else -> Command.Usage("usage: crash [clear]")
             }
         }
         if (word == "hack") return Command.Hack(rest.ifEmpty { null })
@@ -690,6 +717,8 @@ class CommandRunner(
             is Command.Usage -> Result(listOf(echo, error(c.message)))
             Command.Clear -> Result(emptyList(), clear = true)
             Command.Help -> Result(listOf(echo) + HELP.map(::info))
+            Command.About -> Result(listOf(echo) + About.lines(actions.appVersion()).map(::info))
+            is Command.Crash -> Result(listOf(echo) + runCrash(c.clear))
         }
     }
 
@@ -885,6 +914,15 @@ class CommandRunner(
         }
     }
 
+    private fun runCrash(clear: Boolean): List<OutputLine> {
+        if (clear) {
+            actions.clearCrash()
+            return listOf(info(CrashReport.CLEARED))
+        }
+        val saved = actions.lastCrash() ?: return listOf(info(CrashReport.NONE))
+        return CrashReport.summary(saved).map(::info)
+    }
+
     private fun info(text: String) = OutputLine(text, OutputLine.Kind.INFO)
     private fun error(text: String) = OutputLine(text, OutputLine.Kind.ERROR)
 
@@ -922,6 +960,8 @@ class CommandRunner(
             "icon       status bar",
             "calc       2+3*4",
             "settings   android",
+            "about      credits",
+            "crash      last crash",
             "clear      clear log",
             "help       this list",
         )

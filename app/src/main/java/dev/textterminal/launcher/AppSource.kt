@@ -55,6 +55,9 @@ interface AppSource : LauncherActions {
     /** The user's IR remotes, saved between restarts. */
     fun loadIrRemotes(): IrRemotes = IrRemotes()
     fun saveIrRemotes(remotes: IrRemotes) {}
+
+    /** True once after the app crashed, so the home screen can say so. */
+    fun takeCrashNotice(): Boolean = false
 }
 
 /**
@@ -439,6 +442,14 @@ class LauncherAppsSource(private val context: Context) : AppSource {
     }
 
     override fun ownPackage(): String = context.packageName
+
+    override fun appVersion(): String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull().orEmpty()
+
+    override fun lastCrash(): String? = CrashLog.last(context)
+    override fun clearCrash() = CrashLog.clear(context)
+    override fun takeCrashNotice(): Boolean = CrashLog.takeUnseen(context)
 
     private val wallpaper by lazy { WallpaperPainter(context) }
 
