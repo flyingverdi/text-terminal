@@ -49,9 +49,9 @@ class RadarScreenTest {
     @Test
     fun tapAFlightForDetails() {
         rule.setContent { TerminalTheme { RadarScreen(input, 25, 0, initialView = RadarView.LIST) } }
-        rule.onNodeWithText("  BOEING 737-800").assertDoesNotExist()
+        rule.onNodeWithText("  B738  reg EI-DCL").assertDoesNotExist()
         rule.onNodeWithText("1 RYR12AB   35k  451  6.0 N").performClick()
-        rule.onNodeWithText("  BOEING 737-800").assertIsDisplayed()
+        rule.onNodeWithText("  B738  reg EI-DCL").assertIsDisplayed()
     }
 
     @Test
