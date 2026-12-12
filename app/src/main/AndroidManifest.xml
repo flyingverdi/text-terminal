@@ -110,6 +110,21 @@
         </activity>
 
         <!--
+            BLE Scanner (`blescan`): nearby Bluetooth LE devices and a tracker
+            detector. Uses the BLUETOOTH_SCAN and location permissions above.
+        -->
+        <activity
+            android:name=".BleActivity"
+            android:exported="true"
+            android:label="@string/ble_scanner"
+            android:taskAffinity="dev.textterminal.launcher.blescanner">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
             Network Tools (`nettools`): ping, traceroute, DNS, public IP and
             a LAN scan. Its own app and task, like Signal Viewer.
         -->
