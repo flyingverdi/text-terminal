@@ -88,7 +88,7 @@ fun IrRemoteScreen(remote: IrRemote, status: OutputLine?, onPress: (String) -> U
         }
         Spacer(Modifier.weight(1f))
         Text(
-            status?.text ?: "tap to send, hold to repeat",
+            status?.text ?: "tap send, hold repeat",
             style = TerminalText,
             color = when (status?.kind) {
                 null -> Gotham.comment

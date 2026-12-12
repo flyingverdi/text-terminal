@@ -27,10 +27,12 @@ class WeatherFormatTest {
     @Test
     fun wettestLongestLineStillFits() {
         val w = sample(code = 99, amount = 1.25, type = PrecipType.MIX).copy(temperature = -12.0, humidity = 100, windSpeed = 45.0, windFrom = 22.5)
-        // U+FE0E takes no space on screen.
-        fun visible(s: String) = s.replace("\uFE0E", "").length
-        assertTrue(visible(WeatherFormat.line1(w)) <= 26, WeatherFormat.line1(w))
-        assertTrue(visible(WeatherFormat.line2(w.copy(precipChance = 100))) <= 26, WeatherFormat.line2(w))
+        fun visible(s: String) = WeatherFormat.visibleLength(s)
+        assertTrue(visible(WeatherFormat.line1(w)) <= WeatherFormat.LINE_WIDTH, WeatherFormat.line1(w))
+        assertTrue(visible(WeatherFormat.line2(w.copy(precipChance = 100))) <= WeatherFormat.LINE_WIDTH, WeatherFormat.line2(w))
+        val metric = w.copy(units = Units.METRIC, precipAmount = 12.5, windSpeed = 40.0, windFrom = 247.5, precipChance = 100)
+        assertEquals("\u2602\uFE0E\u2744\uFE0E 100% 40km/h WSW", WeatherFormat.line2(metric))
+        assertEquals("\u26A1\uFE0E -12°F hail storm", WeatherFormat.line1(w))
     }
 
     @Test

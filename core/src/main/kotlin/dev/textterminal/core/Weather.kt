@@ -107,8 +107,22 @@ object WeatherFormat {
     private fun temp(w: Weather) = "${w.temperature.roundToInt()}${w.units.temp}"
     private fun speed(w: Weather) = "${w.windSpeed.roundToInt()}${w.units.speed}"
 
-    /** `☁ 34°F pt cloudy rh62%` */
-    fun line1(w: Weather): String = "${WeatherCodes.symbol(w.code, w.isDay)} ${temp(w)} ${WeatherCodes.describe(w.code)} rh${w.humidity}%"
+    /**
+     * The most a home screen weather line shows: 24 characters fit the Jelly
+     * Star at 15sp, less one because the weather symbols come from a fallback
+     * font and can draw wider than a letter.
+     */
+    const val LINE_WIDTH = 23
+
+    /** Length on screen: U+FE0E (text style) takes no space. */
+    fun visibleLength(s: String) = s.replace("\uFE0E", "").length
+
+    /** `☁ 34°F pt cloudy rh62%`; the humidity is left off when the line would not fit. */
+    fun line1(w: Weather): String {
+        val line = "${WeatherCodes.symbol(w.code, w.isDay)} ${temp(w)} ${WeatherCodes.describe(w.code)}"
+        val rh = " rh${w.humidity}%"
+        return if (visibleLength(line + rh) <= LINE_WIDTH) line + rh else line
+    }
 
     /**
      * `☂ 40% .02in 8mph NE`. The symbol gives the precipitation type (☂ rain,
@@ -119,7 +133,9 @@ object WeatherFormat {
     fun line2(w: Weather): String {
         val chance = w.precipChance?.let { "$it%" } ?: "?%"
         val precip = if (w.precipAmount > 0) " ${amount(w.precipAmount, w.units)}" else ""
-        return "${precipSymbol(w.precipType)} $chance$precip ${speed(w)} ${compass(w.windFrom)}"
+        val full = "${precipSymbol(w.precipType)} $chance$precip ${speed(w)} ${compass(w.windFrom)}"
+        // The amount is in `weather` too, so it goes first when space runs out.
+        return if (visibleLength(full) <= LINE_WIDTH) full else "${precipSymbol(w.precipType)} $chance ${speed(w)} ${compass(w.windFrom)}"
     }
 
     fun precipSymbol(type: PrecipType): String = when (type) {
