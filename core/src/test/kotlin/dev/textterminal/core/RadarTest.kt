@@ -261,4 +261,45 @@ class RadarTest {
         val all = RadarFormat.contacts(home, AdsbFeed.parse(feed), 25).map { RadarFormat.subRow(it) }
         all.forEach { assertTrue(it.length <= RadarFormat.WIDTH, "too wide: '$it'") }
     }
+
+    @Test
+    fun compassRibbonCentresOnTheHeading() {
+        val north = RadarFormat.ribbon(Facing(0.0))
+        north.forEach { println(it.text); assertTrue(it.text.length <= RadarFormat.WIDTH, "too wide: '${it.text}'") }
+        val mid = 1 + RadarFormat.MAP_RX
+        assertEquals('N', north[0].text[mid])
+        assertEquals('^', north[1].text[mid])
+        assertTrue(north[1].text.endsWith("^ 000 N"), north[1].text)
+        assertEquals(Tint.RED, north[0].spans.single { it.start == mid }.tint)
+        // NE is 45 degrees right: 9 columns at 5 degrees each.
+        assertEquals("NE", north[0].text.substring(mid + 9, mid + 11))
+        assertEquals("NW", north[0].text.substring(mid - 9, mid - 7))
+
+        val ne = RadarFormat.ribbon(Facing(30.0))
+        assertEquals('N', ne[0].text[mid - 6], ne[0].text)
+        assertTrue(ne[1].text.endsWith("^ 030 NE"))
+
+        // Facing south-east, north is behind on the left: turn left.
+        val se = RadarFormat.ribbon(Facing(135.0))
+        assertTrue(se[0].text.startsWith(" <N"), se[0].text)
+        assertEquals("SE", se[0].text.substring(mid, mid + 2))
+        // Facing west, turn right.
+        val w = RadarFormat.ribbon(Facing(260.0))
+        assertTrue(w[0].text.endsWith("N>"), w[0].text)
+        w.forEach { assertTrue(it.text.length <= RadarFormat.WIDTH) }
+
+        assertEquals(" compass unsure: wave in 8s", RadarFormat.ribbon(Facing(10.0, unsure = true)).last().text)
+    }
+
+    @Test
+    fun mapMarksWhereThePhonePoints() {
+        val map = RadarFormat.map(emptyList(), 25, facing = 90.0).map { it.text }
+        assertEquals('*', map[RadarFormat.MAP_RY][1 + 2 * RadarFormat.MAP_RX], map.joinToString("\n"))
+        val text = RadarFormat.lines(input, 25, 1_000, facing = Facing(90.0)).map { it.text }
+        assertTrue(text.any { it.endsWith("^ 090 E") })
+        assertTrue(" gnd <10k <25k 25k+ *face" in text, text.joinToString("\n"))
+        text.forEach { assertTrue(it.length <= RadarFormat.WIDTH, "too wide: '$it'") }
+        val none = RadarFormat.lines(input, 25, 1_000).map { it.text }
+        assertTrue(none.none { it.contains('^') && it.contains(" 0") && it.trim().startsWith("^") })
+    }
 }
