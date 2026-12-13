@@ -18,6 +18,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -43,7 +46,7 @@ object SkyTags {
 private val SkyText = TerminalText.copy(fontSize = 13.sp, lineHeight = 17.sp)
 
 /**
- * The `sky` side app as terminal text. Stateless apart from the chosen tab,
+ * The `sky` side app as terminal text. The tabs wrap onto a second row. Stateless apart from the chosen tab,
  * so tests drive it with a fixed [SkyInput], [report] and [now]. A tap on a
  * problem line (such as "allow location") calls [onProblemTap].
  */
@@ -71,24 +74,28 @@ fun SkyScreen(
             .testTag(SkyTags.SCREEN),
     ) {
         Text("$ sky", style = SkyText, color = Gotham.foregroundBright)
-        Row(Modifier.padding(vertical = 6.dp)) {
-            (listOf<SkySection?>(null) + SkySection.entries).forEach { s ->
-                val selected = s == section
-                Text(
-                    if (selected) "[${s?.title ?: "all"}]" else " ${s?.title ?: "all"} ",
-                    style = SkyText,
-                    color = if (selected) Gotham.cyan else Gotham.foregroundDim,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier
-                        .clickable { section = s }
-                        .testTag(SkyTags.tab(s)),
-                )
+        Column(Modifier.padding(vertical = 6.dp)) {
+            tabRows().forEach { row ->
+                Row {
+                    row.forEach { s ->
+                        val selected = s == section
+                        Text(
+                            if (selected) "[${s?.title ?: "all"}]" else " ${s?.title ?: "all"} ",
+                            style = SkyText,
+                            color = if (selected) Gotham.cyan else Gotham.foregroundDim,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier
+                                .clickable { section = s }
+                                .testTag(SkyTags.tab(s)),
+                        )
+                    }
+                }
             }
         }
         LazyColumn(Modifier.fillMaxWidth().testTag(SkyTags.LIST)) {
             itemsIndexed(lines) { _, line ->
                 Text(
-                    line.text,
+                    marked(line),
                     style = SkyText,
                     softWrap = false,
                     maxLines = 1,
@@ -109,6 +116,33 @@ fun SkyScreen(
                     },
                 )
             }
+        }
+    }
+}
+
+/** The tabs ("all" first) split into rows that each fit [SkyFormat.WIDTH] characters. */
+internal fun tabRows(): List<List<SkySection?>> {
+    val rows = mutableListOf<MutableList<SkySection?>>(mutableListOf())
+    var used = 0
+    (listOf<SkySection?>(null) + SkySection.entries).forEach { s ->
+        val width = (s?.title ?: "all").length + 2
+        if (used + width > SkyFormat.WIDTH && rows.last().isNotEmpty()) {
+            rows += mutableListOf<SkySection?>()
+            used = 0
+        }
+        rows.last() += s
+        used += width
+    }
+    return rows
+}
+
+/** [line] with its marked columns (the Sun, Moon and planets on the map) in yellow. */
+private fun marked(line: SkyLine): AnnotatedString {
+    if (line.marks.isEmpty()) return AnnotatedString(line.text)
+    return buildAnnotatedString {
+        append(line.text)
+        line.marks.filter { it < line.text.length }.forEach {
+            addStyle(SpanStyle(color = Gotham.yellow, fontWeight = FontWeight.Bold), it, it + 1)
         }
     }
 }
