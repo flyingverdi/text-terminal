@@ -27,6 +27,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.textterminal.core.Aircraft
+import dev.textterminal.core.Facing
 import dev.textterminal.core.RadarFormat
 import dev.textterminal.core.RadarInput
 import dev.textterminal.core.RadarLine
@@ -48,6 +49,7 @@ private val RadarText = TerminalText.copy(fontSize = 13.sp, lineHeight = 17.sp)
  * The `radar` side app as terminal text. Stateless apart from the chosen tab
  * and which flights are opened up, so tests drive it with a fixed [input]
  * and [nowMs] (elapsed ms, the same clock as [RadarInput.fetchedAtMs]).
+ * [facing] (the phone's compass) adds a compass ribbon over the map.
  * Tapping the range steps it with [onRangeTap]; tapping a problem line (such
  * as "allow location") calls [onProblemTap]; tapping a flight shows or hides
  * its details.
@@ -58,12 +60,13 @@ fun RadarScreen(
     rangeNm: Int,
     nowMs: Long,
     initialView: RadarView? = null,
+    facing: Facing? = null,
     onRangeTap: () -> Unit = {},
     onProblemTap: () -> Unit = {},
 ) {
     var view by rememberSaveable { mutableStateOf(initialView) }
     var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
-    val lines = RadarFormat.lines(input, rangeNm, nowMs, view?.let { setOf(it) } ?: RadarView.entries.toSet(), expanded.toSet())
+    val lines = RadarFormat.lines(input, rangeNm, nowMs, view?.let { setOf(it) } ?: RadarView.entries.toSet(), expanded.toSet(), facing)
 
     Column(
         Modifier
@@ -170,5 +173,5 @@ private fun RadarScreenPreview() {
         fetchedAtMs = 0,
         source = "adsb.lol",
     )
-    TerminalTheme { RadarScreen(input, 25, 3_000) }
+    TerminalTheme { RadarScreen(input, 25, 3_000, facing = Facing(20.0)) }
 }

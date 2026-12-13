@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.textterminal.core.Aircraft
+import dev.textterminal.core.Facing
 import dev.textterminal.core.RadarInput
 import dev.textterminal.core.RadarPlace
 import dev.textterminal.core.RadarView
@@ -66,5 +67,11 @@ class RadarScreenTest {
         rule.onNodeWithTag(RadarTags.RANGE).performClick()
         rule.onNodeWithText(" allow location (tap)").performClick()
         rule.runOnIdle { assert(range == 1 && asks == 1) }
+    }
+
+    @Test
+    fun compassRibbonShowsTheHeading() {
+        rule.setContent { TerminalTheme { RadarScreen(input, 25, 0, initialView = RadarView.MAP, facing = Facing(90.0)) } }
+        rule.onNodeWithText("              ^ 090 E").assertIsDisplayed()
     }
 }

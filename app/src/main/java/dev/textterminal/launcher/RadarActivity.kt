@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
  */
 class RadarActivity : ComponentActivity() {
     private lateinit var source: RadarSource
+    private lateinit var compass: HeadingReader
     private val now = MutableStateFlow(SystemClock.elapsedRealtime())
     private val range = MutableStateFlow(RadarFormat.DEFAULT_RANGE)
     private val prefs by lazy { getSharedPreferences("radar", Context.MODE_PRIVATE) }
@@ -48,6 +49,7 @@ class RadarActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         source = RadarSource(applicationContext)
+        compass = HeadingReader(applicationContext)
         val view = intent.getStringExtra(EXTRA_VIEW)?.let { name -> RadarView.entries.firstOrNull { it.name == name } }
         val asked = intent.getIntExtra(EXTRA_RANGE, 0)
         range.value = if (asked in 1..AdsbFeed.MAX_RADIUS_NM) asked else prefs.getInt(KEY_RANGE, RadarFormat.DEFAULT_RANGE)
@@ -55,6 +57,10 @@ class RadarActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // True north needs the local declination, so follow the place.
+                launch {
+                    source.input.collect { i -> i.place?.let { compass.setPlace(it.latitude, it.longitude) } }
+                }
                 // Redraw each second, so aircraft creep along between feed answers.
                 launch {
                     while (true) {
@@ -82,11 +88,13 @@ class RadarActivity : ComponentActivity() {
                 val input by source.input.collectAsStateWithLifecycle()
                 val time by now.collectAsStateWithLifecycle()
                 val nm by range.collectAsStateWithLifecycle()
+                val facing by compass.facing.collectAsStateWithLifecycle()
                 RadarScreen(
                     input,
                     nm,
                     time,
                     initialView = view,
+                    facing = facing,
                     onRangeTap = ::nextRange,
                     onProblemTap = ::askAgain,
                 )
@@ -103,11 +111,13 @@ class RadarActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         source.start()
+        compass.start()
         askNow = true
     }
 
     override fun onStop() {
         source.stop()
+        compass.stop()
         super.onStop()
     }
 
