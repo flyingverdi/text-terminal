@@ -14,14 +14,17 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 
 /**
- * The Sky and Time side app (`sky`): the Sun, the Moon, ISS passes and how
- * far the phone's clock is from GPS time. The app supplies a [SkyInput]
+ * The Sky and Time side app (`sky`): the Sun, the Moon, a map of the
+ * planets, coming events (meteor showers, eclipses, close pairs), ISS passes
+ * and how far the phone's clock is from GPS time. The app supplies a [SkyInput]
  * (location, ISS elements, clock readings); [SkyCalc] works out the sky
  * offline and [SkyFormat] turns it into 28-character terminal lines.
  */
 enum class SkySection(val title: String, val names: List<String>) {
     SUN("sun", listOf("sun", "day")),
     MOON("moon", listOf("moon", "luna")),
+    PLANETS("planets", listOf("planets", "planet", "map")),
+    EVENTS("events", listOf("events", "event", "showers", "meteors", "eclipses", "eclipse")),
     ISS("iss", listOf("iss", "station", "space")),
     CLOCK("clock", listOf("clock", "time", "gps")),
     ;
@@ -116,11 +119,27 @@ data class MoonInfo(
     }
 }
 
+/**
+ * A body on the planet map right now. [position] is null without a location;
+ * [nextRise] and [nextSet] are within the next day, or null.
+ */
+data class BodyNow(
+    val body: Body,
+    val position: Horizontal?,
+    val magnitude: Double,
+    val nextRise: Instant? = null,
+    val nextSet: Instant? = null,
+) {
+    val up: Boolean get() = position != null && position.altitude > Ephemeris.riseAltitude(body)
+}
+
 /** Everything [SkyCalc] works out; recomputed about once a minute. */
 data class SkyReport(
     val sun: SunDay?,
     val moon: MoonInfo,
     val passes: List<SatPass>?,
+    val bodies: List<BodyNow> = emptyList(),
+    val events: List<SkyEvent> = emptyList(),
 )
 
 object SkyCalc {
@@ -139,7 +158,37 @@ object SkyCalc {
             sun = at?.let { sunDay(it, now.atZone(zone).toLocalDate(), zone) },
             moon = moon(at, now),
             passes = passes,
+            bodies = bodies(at, now),
+            events = events(at, now, zone),
         )
+    }
+
+    /** The Sun, Moon and planets now, brightest first. */
+    fun bodies(at: Observer?, now: Instant): List<BodyNow> = Body.entries.map { b ->
+        val p = Ephemeris.position(b, now)
+        if (at == null) return@map BodyNow(b, null, p.magnitude)
+        val crossings = Astro.crossings(now, now + Duration.ofHours(24), Ephemeris.riseAltitude(b)) {
+            Ephemeris.horizontal(b, it, at).altitude
+        }
+        BodyNow(
+            b,
+            Ephemeris.horizontal(p, now, at),
+            p.magnitude,
+            crossings.firstOrNull { it.second }?.first,
+            crossings.firstOrNull { !it.second }?.first,
+        )
+    }.sortedBy { it.magnitude }
+
+    /** Events only change with the day and the place, so the last list is kept. */
+    @Volatile
+    private var eventCache: Pair<Triple<java.time.LocalDate, Pair<Long, Long>?, ZoneId>, List<SkyEvent>>? = null
+
+    fun events(at: Observer?, now: Instant, zone: ZoneId): List<SkyEvent> {
+        val key = Triple(now.atZone(zone).toLocalDate(), at?.let { Math.round(it.latitude * 10) to Math.round(it.longitude * 10) }, zone)
+        eventCache?.let { (k, list) -> if (k == key) return list.filter { it.time >= now - Duration.ofHours(12) } }
+        val list = SkyEvents.upcoming(at, now, zone)
+        eventCache = key to list
+        return list
     }
 
     fun sunDay(at: Observer, date: LocalDate, zone: ZoneId): SunDay {
@@ -219,8 +268,8 @@ object SkyCalc {
         }.sortedBy { it.second }
 }
 
-/** One line of the sky screen. */
-data class SkyLine(val text: String, val kind: Kind) {
+/** One line of the sky screen. [marks] are columns to pick out in colour (planets on the map). */
+data class SkyLine(val text: String, val kind: Kind, val marks: List<Int> = emptyList()) {
     enum class Kind {
         HEADER,
 
@@ -266,6 +315,8 @@ object SkyFormat {
             val lines = when (section) {
                 SkySection.SUN -> sun(input, report.sun, now)
                 SkySection.MOON -> moon(report.moon, now, input.location != null)
+                SkySection.PLANETS -> planets(input, report.bodies, now)
+                SkySection.EVENTS -> events(report.events, now)
                 SkySection.ISS -> iss(input, report.passes, now)
                 SkySection.CLOCK -> clock(input, now)
             }
@@ -420,6 +471,95 @@ object SkyFormat {
             )
         }
         if (passes.any { it.visible }) out += SkyLine(" * bright, sky dark: look!", SkyLine.Kind.DIM)
+        return out
+    }
+
+    /** Altitude bands of the planet map, top first: 75-90 down to 0-15 degrees. */
+    const val MAP_BAND = 15
+    const val MAP_COLS = 24
+
+    /**
+     * An ASCII panorama of the sky: across is the whole horizon (south in
+     * the middle north of the equator, north in the middle south of it),
+     * up is altitude in 15 degree bands. Then a row per body.
+     */
+    private fun planets(input: SkyInput, bodies: List<BodyNow>, now: ZonedDateTime): List<SkyLine> {
+        val out = mutableListOf(header("planets"))
+        val at = input.location?.observer ?: return out + needLocation(input)
+        out += planetMap(bodies, at.latitude >= 0)
+        val sunDown = bodies.firstOrNull { it.body == Body.SUN }?.position?.let { it.altitude < SkyCalc.CIVIL_ALTITUDE } ?: false
+        out += SkyLine(" . ${"body".padEnd(8)}${"where".padEnd(12)}${"mag".padStart(5)}", SkyLine.Kind.COLUMNS)
+        bodies.forEach { b ->
+            val p = b.position ?: return@forEach
+            val where = when {
+                b.up -> "${deg(p.altitude)}° ${compassPoint(p.azimuth)}"
+                // `rise 10:40P`: the M is dropped to keep the magnitude column clear.
+                b.nextRise != null -> "rise ${b.nextRise.atZone(now.zone).format(shortTime).dropLast(1)}"
+                else -> "down"
+            }
+            val text = " ${b.body.symbol} ${b.body.label.padEnd(8)}${where.padEnd(11)} ${"%5.1f".format(Locale.US, b.magnitude)}"
+            val kind = when {
+                !b.up -> SkyLine.Kind.DIM
+                b.body == Body.SUN -> SkyLine.Kind.STAT
+                sunDown && b.magnitude < 6 -> SkyLine.Kind.ACTIVE
+                else -> SkyLine.Kind.ROW
+            }
+            out += SkyLine(fit(text), kind, if (b.up) listOf(1) else emptyList())
+        }
+        out += SkyLine(" mag: lower is brighter;", SkyLine.Kind.DIM)
+        out += SkyLine(" over 6 needs binoculars", SkyLine.Kind.DIM)
+        return out
+    }
+
+    /** The map's lines: altitude bands, then the horizon with compass points on it. */
+    fun planetMap(bodies: List<BodyNow>, faceSouth: Boolean): List<SkyLine> {
+        val rows = 90 / MAP_BAND
+        val grid = Array(rows) { CharArray(MAP_COLS) { ' ' } }
+        val start = if (faceSouth) 0.0 else 180.0
+        val step = 360.0 / MAP_COLS
+        // Faintest first, so the brightest wins a shared spot.
+        bodies.filter { it.up }.sortedByDescending { it.magnitude }.forEach { b ->
+            val p = b.position!!
+            val col = (Astro.norm360(p.azimuth - start) / step).roundToInt() % MAP_COLS
+            val band = (p.altitude.coerceAtLeast(0.0) / MAP_BAND).toInt().coerceIn(0, rows - 1)
+            grid[rows - 1 - band][col] = b.body.symbol
+        }
+        val gutter = 4
+        val lines = grid.mapIndexed { i, chars ->
+            val alt = (rows - 1 - i) * MAP_BAND
+            val marks = chars.indices.filter { chars[it] != ' ' }.map { it + gutter }
+            SkyLine("${alt.toString().padStart(3)}|${String(chars)}".trimEnd(), SkyLine.Kind.DIM, marks)
+        }
+        val horizon = CharArray(MAP_COLS) { '-' }
+        listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW").forEachIndexed { i, name ->
+            val col = ((Astro.norm360(i * 45.0 - start) / step).roundToInt()) % MAP_COLS
+            name.forEachIndexed { j, c -> if (col + j < MAP_COLS) horizon[col + j] = c }
+        }
+        return lines + SkyLine("   +${String(horizon)}", SkyLine.Kind.DIM)
+    }
+
+    private val monthDay = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+
+    /** Coming events: a dated title line, then an indented detail line. A year line where the year turns. */
+    private fun events(events: List<SkyEvent>, now: ZonedDateTime): List<SkyLine> {
+        val out = mutableListOf(header("events"))
+        if (events.isEmpty()) return out + SkyLine(" nothing big coming up", SkyLine.Kind.DIM)
+        var year = now.year
+        events.forEach { e ->
+            val z = e.time.atZone(now.zone)
+            if (z.year != year) {
+                year = z.year
+                out += SkyLine(" $year", SkyLine.Kind.COLUMNS)
+            }
+            val soon = Duration.between(now.toInstant(), e.time).abs() < Duration.ofHours(24)
+            val kind = when {
+                soon -> SkyLine.Kind.ACTIVE
+                e.major -> SkyLine.Kind.STAT
+                else -> SkyLine.Kind.ROW
+            }
+            out += SkyLine(fit(" ${z.format(monthDay).padEnd(6)} ${e.title}"), kind)
+            e.detail?.let { out += SkyLine(fit("   $it"), SkyLine.Kind.DIM) }
+        }
         return out
     }
 

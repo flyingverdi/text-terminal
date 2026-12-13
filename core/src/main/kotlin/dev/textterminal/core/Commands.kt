@@ -236,7 +236,7 @@ sealed interface Command {
     /** `nettools`, `nettools ping 1.1.1.1`, `nettools lan`: the Network Tools app. */
     data class NetTools(val tab: NetTab?, val host: String?) : Command
 
-    /** `sky` opens Sky and Time; `sky sun` (or moon, iss, clock) on one part. */
+    /** `sky` opens Sky and Time; `sky sun` (or moon, planets, events, iss, clock) on one part. */
     data class Sky(val section: SkySection?) : Command
 
     /** `atc`, `atc ksfo`, `atc wx`, `atc egll freq`: ATC Radio. */
@@ -440,7 +440,7 @@ object CommandParser {
 
     private const val ATC_USAGE = "usage: atc [airport] [near|freq|wx]"
 
-    private const val SKY_USAGE = "usage: sky [sun|moon|iss|clock]"
+    private const val SKY_USAGE = "usage: sky [sun|moon|planets|events|iss|clock]"
 
     private const val TIMER_USAGE = "usage: timer 5m [label]"
 

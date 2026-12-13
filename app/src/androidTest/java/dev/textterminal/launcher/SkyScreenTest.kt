@@ -48,6 +48,19 @@ class SkyScreenTest {
     }
 
     @Test
+    fun showsThePlanetMapAndEvents() {
+        rule.setContent { TerminalTheme { SkyScreen(input, report, now) } }
+        // The tabs wrap onto two rows; events and clock are on the second.
+        rule.onNodeWithTag(SkyTags.tab(SkySection.PLANETS)).performClick()
+        rule.onNodeWithText("   +N--NE-E--SE-S--SW-W--NW-").assertIsDisplayed()
+        rule.onNodeWithText(" mag: lower is brighter;").assertIsDisplayed()
+
+        rule.onNodeWithTag(SkyTags.tab(SkySection.EVENTS)).performClick()
+        rule.onNodeWithText("-- events ------------------").assertIsDisplayed()
+        rule.onNodeWithText("   +N--NE-E--SE-S--SW-W--NW-").assertDoesNotExist()
+    }
+
+    @Test
     fun opensOnTheAskedSection() {
         rule.setContent { TerminalTheme { SkyScreen(input, report, now, initialSection = SkySection.ISS) } }
         rule.onNodeWithText(" iss: offline").assertIsDisplayed()
