@@ -27,7 +27,9 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
+import dev.textterminal.core.GameLaunch
 import dev.textterminal.core.LauncherActions
+import dev.textterminal.core.TermuxGame
 import dev.textterminal.core.NetTab
 import dev.textterminal.core.Outcome
 import dev.textterminal.core.RingerMode
@@ -146,6 +148,8 @@ class LauncherAppsSource(private val context: Context) : AppSource {
         tryStart(AtcActivity.intent(context, airport, tab))
     override fun openRadar(view: RadarView?, rangeNm: Int?): Boolean =
         tryStart(RadarActivity.intent(context, view, rangeNm))
+
+    override fun playGame(game: TermuxGame): GameLaunch = Termux.play(context, game)
 
     // --- Phone controls -------------------------------------------------
 

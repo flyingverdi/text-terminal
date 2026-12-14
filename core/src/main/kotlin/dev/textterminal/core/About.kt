@@ -23,6 +23,7 @@ object About {
         "ip     ipinfo.io",
         "atc    LiveATC.net",
         "ir     Flipper-IRDB",
+        "games  Termux pkgs",
         "colors Gotham theme",
     )
 

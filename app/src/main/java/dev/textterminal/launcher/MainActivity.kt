@@ -2,15 +2,21 @@ package dev.textterminal.launcher
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.textterminal.launcher.ui.LauncherRoute
 import dev.textterminal.launcher.ui.TerminalTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val viewModel: LauncherViewModel by viewModels {
@@ -29,8 +35,23 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshWeather(force = true)
     }
 
+    // Asked the first time a `play` game starts; once allowed, the game starts.
+    // After "don't ask again" Android won't show the question, so the
+    // launcher's app info opens, where Permissions has the switch.
+    private val askTermux = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (!allowed && !shouldShowRequestPermissionRationale(Termux.PERMISSION)) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        }
+        viewModel.termuxAnswered(allowed)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.askTermux.collect { askTermux.launch(Termux.PERMISSION) }
+            }
+        }
         if (savedInstanceState == null && intent.isIrRemote()) viewModel.openIrRemote()
         setContent {
             TerminalTheme {

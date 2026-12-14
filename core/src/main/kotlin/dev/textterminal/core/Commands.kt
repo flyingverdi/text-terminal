@@ -143,6 +143,12 @@ interface LauncherActions {
     /** This app's package name, for the adb grant line. */
     fun ownPackage(): String = "dev.textterminal.launcher"
 
+    /**
+     * Starts [game] in a new Termux session, installing it there first if
+     * needed. Says why not when Termux is missing or not allowed yet.
+     */
+    fun playGame(game: TermuxGame): GameLaunch = GameLaunch.NO_TERMUX
+
     /** The installed version name, e.g. `1.0.0`, for `about`. */
     fun appVersion(): String = ""
 
@@ -245,6 +251,12 @@ sealed interface Command {
     /** `radar` opens Flight Radar; `radar map`, `radar list`, `radar 50` (nm) or both. */
     data class Radar(val view: RadarView?, val rangeNm: Int?) : Command
 
+    /** `games`: the text-mode games that `play` starts in Termux. */
+    data object GameList : Command
+
+    /** `play nethack`, or a bare `nethack`: starts a game in Termux. */
+    data class Play(val game: TermuxGame) : Command
+
     /** `ir ...`: the IR remote. */
     data class Ir(val action: IrAction) : Command
 
@@ -341,6 +353,12 @@ object CommandParser {
         }
         if (word == "atc") return parseAtc(rest)
         if (word == "radar") return parseRadar(rest)
+        if (word == "games" && rest.isEmpty()) return Command.GameList
+        if (word == "play") {
+            if (rest.isEmpty()) return Command.Usage("usage: play <game>")
+            return Games.named(rest)?.let { Command.Play(it) } ?: Command.Usage("play: no game '$rest'")
+        }
+        if (rest.isEmpty()) Games.bare(word)?.let { return Command.Play(it) }
         if (word == "ir" || word == "remote") return IrParser.parse(rest)
         if (word == "icon" || word == "icons") return IconParser.parse(rest)
         // `calc` alone stays a search, so it still opens the Calculator app.
@@ -711,6 +729,12 @@ class CommandRunner(
             } else {
                 Result(listOf(echo, error("radar: not available")))
             }
+            Command.GameList -> Result(listOf(echo) + Games.list().map(::info))
+            is Command.Play -> when (actions.playGame(c.game)) {
+                GameLaunch.STARTED -> Result(listOf(echo))
+                GameLaunch.NO_TERMUX -> Result(listOf(echo, error("${c.game.name}: needs Termux"), info("get it from F-Droid")))
+                GameLaunch.NEEDS_PERMISSION -> Result(listOf(echo, error("${c.game.name}: allow Termux"), info("then it starts")))
+            }
             is Command.Ir -> runIr(c.action, echo)
             is Command.Icon -> Result(listOf(echo) + runIcon(c.action))
             is Command.Calc -> Result(listOf(echo) + runCalc(c.expr))
@@ -956,6 +980,7 @@ class CommandRunner(
             "sky        sky + time",
             "atc        [airport]",
             "radar      flights",
+            "games      ascii games",
             "ir         remote",
             "icon       status bar",
             "calc       2+3*4",

@@ -74,12 +74,21 @@
     <uses-permission android:name="android.permission.NFC" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
 
+    <!--
+        play / games: start text-mode games in Termux through its RUN_COMMAND
+        service. Asked the first time a game starts. Termux must also have
+        allow-external-apps=true in ~/.termux/termux.properties.
+    -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+
     <!-- Needed on Android 11+ to see every app that has a launcher icon. -->
     <queries>
         <!-- Unihertz's LED settings app, opened by `leds settings`. -->
         <package android:name="com.agui.ledsettings" />
         <!-- LiveATC's app, which ATC Radio hands audio to when it is installed. -->
         <package android:name="net.liveatc.liveatc_app" />
+        <!-- Termux, which runs the `play` games. -->
+        <package android:name="com.termux" />
         <!-- The Clock app, for timer and alarm. -->
         <intent>
             <action android:name="android.intent.action.SET_TIMER" />
