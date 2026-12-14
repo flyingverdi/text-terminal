@@ -40,18 +40,21 @@ Side apps, each also in the app list and opened by its command:
 
 ## Weather
 
-Two lines under the clock, e.g.
+Three lines at the top of the app list (they scroll away with it, like the app count), e.g.
 
 ```
 ☁ 34°F pt cloudy rh62%
 ☂ 40% .02in 8mph NE
+feels 29°F uv0 aqi42
 ```
 
 Sky symbol, temperature, conditions and humidity; then today's chance of
-precipitation (☂ rain, ❄ snow, both for a mix) and amount, and the wind speed and the direction it comes from.
+precipitation (☂ rain, ❄ snow, both for a mix) and amount, and the wind speed and the direction it comes from;
+then the feels-like temperature, UV index and air quality index (US AQI with imperial units,
+European AQI otherwise), with UV and AQI coloured green to magenta by how bad they are.
 `weather` prints the details, `weather refresh` fetches now.
 
-- Data: [Open-Meteo](https://open-meteo.com), free with no API key or account.
+- Data: [Open-Meteo](https://open-meteo.com) forecast and air quality APIs, free with no API key or account.
 - Location: approximate only, from cell/Wi-Fi. Android asks once, when you tap
   "weather: tap to allow".
 - Refresh: at most every 30 minutes, only while the home screen is visible.
@@ -220,7 +223,7 @@ Each is asked for only when the feature that needs it is first used, unless note
 The launcher has no account, ads or analytics, and sends nothing about you anywhere. Some features fetch
 public data while their screen is open:
 
-- Weather: [Open-Meteo](https://open-meteo.com), [CC BY 4.0](https://open-meteo.com/en/license). Free for non-commercial use.
+- Weather and air quality: [Open-Meteo](https://open-meteo.com), [CC BY 4.0](https://open-meteo.com/en/license). Free for non-commercial use.
 - Aircraft: [adsb.lol](https://adsb.lol) and [airplanes.live](https://airplanes.live) (non-commercial use only).
 - Airports and frequencies: [OurAirports](https://ourairports.com/data/), public domain, bundled with the app.
 - METAR and TAF: [aviationweather.gov](https://aviationweather.gov) (NOAA).

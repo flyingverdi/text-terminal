@@ -7,6 +7,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.CancellationSignal
 import android.os.SystemClock
+import dev.textterminal.core.AqiScale
 import dev.textterminal.core.OpenMeteo
 import dev.textterminal.core.Units
 import dev.textterminal.core.Weather
@@ -34,7 +35,7 @@ interface WeatherSource {
 class WeatherException(message: String) : Exception(message)
 
 /**
- * Open-Meteo (no API key) for the phone's approximate location. Location comes
+ * Open-Meteo (no API key; forecast plus air quality) for the phone's approximate location. Location comes
  * from the network provider (cell and Wi-Fi), which is far cheaper than GPS,
  * and a recent fix is reused instead of asking for a new one.
  */
@@ -50,7 +51,7 @@ class OpenMeteoWeatherSource(private val context: Context) : WeatherSource {
         val json = prefs.getString("json", null) ?: return null
         val updated = prefs.getString("updated", null)?.let(LocalDateTime::parse) ?: return null
         val savedUnits = prefs.getString("units", null)?.let { Units.valueOf(it) } ?: return null
-        return runCatching { OpenMeteo.parse(json, savedUnits, updated) }.getOrNull()
+        return runCatching { OpenMeteo.parse(json, savedUnits, updated, prefs.getString("air", null)) }.getOrNull()
     }
 
     override suspend fun fetch(): Weather {
@@ -63,13 +64,23 @@ class OpenMeteoWeatherSource(private val context: Context) : WeatherSource {
                 throw WeatherException("weather: offline")
             }
         }
+        // The AQI is a second, separate request. If it fails the weather still
+        // shows, just without the AQI.
+        val air = withContext(Dispatchers.IO) {
+            runCatching { download(OpenMeteo.airQualityUrl(place.latitude, place.longitude, AqiScale.forUnits(units))) }.getOrNull()
+        }
         val now = LocalDateTime.now()
         val weather = try {
-            OpenMeteo.parse(json, units, now)
+            OpenMeteo.parse(json, units, now, air)
         } catch (e: Exception) {
             throw WeatherException("weather: bad reply")
         }
-        prefs.edit().putString("json", json).putString("updated", now.toString()).putString("units", units.name).apply()
+        prefs.edit()
+            .putString("json", json)
+            .putString("air", air)
+            .putString("updated", now.toString())
+            .putString("units", units.name)
+            .apply()
         return weather
     }
 

@@ -21,6 +21,54 @@ enum class Sky { CLEAR, CLOUDY, FOG, RAIN, SNOW, STORM }
 
 enum class PrecipType(val word: String) { RAIN("rain"), SNOW("snow"), MIX("mix") }
 
+/**
+ * Which air quality index to show: the US EPA scale (0 to 500) where the
+ * weather is in imperial units, the European one (0 to 100+) elsewhere.
+ */
+enum class AqiScale(val field: String) {
+    US("us_aqi"),
+    EU("european_aqi"),
+    ;
+
+    /** A word for the reading, at most 9 characters. */
+    fun describe(aqi: Int): String = when (this) {
+        US -> when {
+            aqi <= 50 -> "good"
+            aqi <= 100 -> "moderate"
+            aqi <= 150 -> "sensitive"
+            aqi <= 200 -> "unhealthy"
+            aqi <= 300 -> "very bad"
+            else -> "hazardous"
+        }
+        EU -> when {
+            aqi <= 20 -> "good"
+            aqi <= 40 -> "fair"
+            aqi <= 60 -> "moderate"
+            aqi <= 80 -> "poor"
+            aqi <= 100 -> "very poor"
+            else -> "extreme"
+        }
+    }
+
+    /** 0 (good) to 5 (worst), the same steps as [describe], for colouring. */
+    fun level(aqi: Int): Int = when (this) {
+        US -> listOf(50, 100, 150, 200, 300).count { aqi > it }
+        EU -> listOf(20, 40, 60, 80, 100).count { aqi > it }
+    }
+
+    companion object {
+        fun forUnits(units: Units): AqiScale = if (units == Units.IMPERIAL) US else EU
+    }
+}
+
+/** The WHO UV index bands. */
+object UvIndex {
+    /** 0 low, 1 moderate, 2 high, 3 very high, 4 extreme. */
+    fun level(uv: Int): Int = listOf(2, 5, 7, 10).count { uv > it }
+
+    fun describe(uv: Int): String = listOf("low", "moderate", "high", "very high", "extreme")[level(uv)]
+}
+
 /** Current conditions plus today's precipitation outlook. */
 data class Weather(
     val temperature: Double,
@@ -38,6 +86,13 @@ data class Weather(
     val precipType: PrecipType,
     val units: Units,
     val updated: LocalDateTime,
+    /** How warm it feels, with wind and humidity, if known. */
+    val feelsLike: Double? = null,
+    /** UV index right now, if known. */
+    val uvIndex: Double? = null,
+    /** Air quality index on [aqiScale], from Open-Meteo's separate air quality API, if known. */
+    val aqi: Int? = null,
+    val aqiScale: AqiScale = AqiScale.forUnits(units),
 )
 
 object WeatherCodes {
@@ -138,6 +193,19 @@ object WeatherFormat {
         return if (visibleLength(full) <= LINE_WIDTH) full else "${precipSymbol(w.precipType)} $chance ${speed(w)} ${compass(w.windFrom)}"
     }
 
+    /**
+     * `feels 31°F uv3 aqi42`. Each part is left off when it is not known, and
+     * the line is null when none is.
+     */
+    fun line3(w: Weather): String? {
+        val parts = listOfNotNull(
+            w.feelsLike?.let { "feels ${it.roundToInt()}${w.units.temp}" },
+            w.uvIndex?.let { "uv${it.roundToInt()}" },
+            w.aqi?.let { "aqi$it" },
+        )
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" ")
+    }
+
     fun precipSymbol(type: PrecipType): String = when (type) {
         PrecipType.RAIN -> "☂\uFE0E"
         PrecipType.SNOW -> "❄\uFE0E"
@@ -150,10 +218,13 @@ object WeatherFormat {
     fun details(w: Weather): List<String> = listOfNotNull(
         "now      ${temp(w)}",
         "sky      ${WeatherCodes.describe(w.code)}",
+        w.feelsLike?.let { "feels    ${it.roundToInt()}${w.units.temp}" },
         "humidity ${w.humidity}%",
         "wind     ${speed(w)} ${compass(w.windFrom)}",
         "precip   ${w.precipChance?.let { "$it%" } ?: "?"} today",
         if (w.precipAmount > 0) "         ${amount(w.precipAmount, w.units)} ${w.precipType.word}" else null,
+        w.uvIndex?.roundToInt()?.let { "uv       $it ${UvIndex.describe(it)}" },
+        w.aqi?.let { "aqi      $it ${w.aqiScale.describe(it)}" },
         "updated  ${w.updated.format(timeFormat)}",
     )
 }
