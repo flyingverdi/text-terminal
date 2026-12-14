@@ -90,6 +90,8 @@ Type at the `>` prompt. Anything that isn't a command filters the list, and Ente
 | `sky [sun\|moon\|planets\|events\|iss\|clock]` | Opens Sky and Time (also in the app list), worked out on the phone from its location. **Sun:** up or down now with altitude and azimuth, civil dawn, sunrise, solar noon, sunset, dusk and day length with the change since yesterday. **Moon:** phase and % lit, age, next moonrise and moonset, and the dates of the next new, first quarter, full and last quarter. **Planets:** an ASCII map of the sky right now: the whole horizon across (south in the middle, or north in the southern hemisphere), altitude up in 15 degree bands, with a letter for the Sun (`@`), Moon (`C`) and each planet (`m` Mercury, `V` Venus, `M` Mars, `J` Jupiter, `S` Saturn, `U` Uranus, `N` Neptune), then a row per body, brightest first, with its altitude and direction, or when it next rises, and its magnitude (green: up in a dark sky). **Events:** the next six months of meteor shower peaks (rate, how much moonlight, and the best hour to look from here), solar and lunar eclipses for the next year (type, and whether and how much you will see from here), the Moon within 3° of a bright planet (next 45 days), two planets within 2°, oppositions, Mercury's and Venus's best evenings and mornings, and the solstices and equinoxes. All of it is worked out on the phone with no data connection: planets from mean orbital elements with the main perturbations (after Paul Schlyter's method, within a few arcminutes), eclipses from Meeus's *Astronomical Algorithms*, meteor showers from the International Meteor Organization's list. **ISS:** where it is over the Earth, its height and speed, where it is from you, and passes over 10 degrees for the next two days (day, rise time, length, highest elevation, direction; `*` = sunlit against a dark sky, so you can see it). Orbit data comes from CelesTrak and is kept for 6 hours; the passes are computed with SGP4. **Clock:** local, UTC and GPS time, and how far the phone's clock is from GPS time (from the GNSS chip's clock when it reports one, otherwise a GPS fix, good to about a second) and from Android's network time. Asks for precise location the first time; GPS only runs while the screen is open. |
 | `atc [airport] [near\|freq\|wx]` | Opens ATC (also in the app list). **Near:** the 6 nearest towered airports and the 8 nearest untowered ones, with distance, direction and the tower (or CTAF) frequency; tap one to pick it. **Freq:** the picked airport's name, position and every published frequency in the order a flight uses them (ATIS, clearance, ground, tower, departure, approach, center), with a radio face showing the one you tap. **Wx:** its latest METAR decoded (flight category VFR/MVFR/IFR/LIFR in colour, wind, visibility, clouds, ceiling, weather in words, temperature, altimeter) and its TAF split by group, from NOAA's aviationweather.gov, refreshed every 5 minutes while showing. `atc ksfo`, `atc sfo` or `atc lhr` opens an airport by ICAO, IATA or FAA code. **Listen** opens the airport on LiveATC.net (its own player) or in the LiveATC app if installed: LiveATC's terms don't allow other apps to play or link to its streams, so audio isn't played inside the launcher. Airports and frequencies come from OurAirports (public domain), bundled with the app (`scripts/build-airports.py` rebuilds the list). Asks for location the first time; it only uses the last or one quick network fix, no GPS. |
 | `radar [map\|list] [nm]` | Opens Radar (also in the app list): aircraft around you from the free public ADS-B feeds at adsb.lol (airplanes.live if that fails), asked every 5 s while the screen is open. A summary (how many in range, when last updated, the nearest, highest and fastest), any aircraft squawking 7500/7600/7700 or declaring an emergency in red, then an ASCII **map** (north up, you as `+` in the middle, dotted rings at the range and half of it, each aircraft as its list number coloured by height: grey on the ground, green under 10,000 ft, yellow under 25,000 ft, cyan above) and a **list**, nearest first: callsign, height (`35k`, `8.2k`, `gnd`) with `^` climbing or `v` descending, speed in knots, distance in nm and direction from you, then the airline (from the callsign's ICAO prefix, e.g. `UAL` = United) and the aircraft in words (`Boeing 737 MAX 8`), from tables built into the app so they work offline. Private flights show the aircraft and registration. Tap a flight for its type code, registration, track, exact height and climb rate, squawk, ICAO address, position and age. Aircraft move on smoothly between updates from their speed and track. Above the map, a compass ribbon from the phone's compass (true north, corrected for the local magnetic declination) shows the eight compass points with N in red, a `^` under the way the phone points with its heading, and `<N` or `N>` when north is off the strip, saying which way to turn; the map marks the same direction with a magenta `*` on its outer ring. Lie the phone flat (top of the phone) or hold it up (back camera). Says when the compass needs a figure-8 wave. Tap `<25nm>` to step the range through 5, 10, 25, 50, 100 and 250 nm (remembered); `radar 50` opens at 50 nm. Uses approximate location (no GPS) and only while open. |
+| `games` | Lists the text-mode games `play` starts in Termux (see below). |
+| `play <game>` | Starts a game in a new Termux session, installing it there the first time. `nethack`, `crawl`, `angband`, `brogue`, `moria` and `zork` also work on their own. |
 | `ir [remote] [button]` | IR remote (also `remote`, and IR Remote in the app list, which runs `ir` and leaves `ir ` typed). `ir` shows whether the phone's IR blaster is ready and lists remotes; `ir lg` opens a full-screen remote (tap a button to send, hold to repeat); `ir lg power` sends one button. See below. |
 | `icon [hide\|show <name>]` | Hides or shows status bar icons. `icon` lists the hidden ones; `icon hide alarm`, `icon show wifi` (several names at once work); `icon reset` goes back to the phone's default; `icon names` lists slot names. Needs a one-time grant from a computer, see below. |
 | `calc <sum>` | Calculator. `calc 2+3*4` prints `= 14`; a bare sum such as `12*4` or `(3+4)/2` works too, and `= <sum>` does the same. While you type a sum, its answer shows in green in place of the app count. `+ - * / ^`, `x` `×` `÷`, brackets (`2(3+4)` multiplies), `mod`, `%` as percent (`80*15%` is 12), `!` factorial, sqrt, cbrt, abs, round, floor, ceil, ln, log, log2, exp, sin, cos, tan, asin, acos, atan (in degrees), `pi`, `e`, and `ans` for the last answer (`ans*2`). `calc help` lists all this; `calc` alone still opens your Calculator app. |
@@ -199,6 +201,53 @@ A release APK can't be installed over a debug build you built yourself (they are
 uninstall the debug build first. That clears the launcher's saved data (IR remotes, stopwatch, Audio Scope
 calibration), and the `icon` grant has to be given again.
 
+## Games in Termux
+
+`play <game>` runs a classic text-mode game in [Termux](https://termux.dev), the Linux terminal app. The launcher
+only starts it: Termux installs the game with `pkg install` the first time (so the first run shows the
+download), then runs it. Quitting the game ends the session; Back returns to the home screen.
+
+| Game | Termux package | What it is |
+| --- | --- | --- |
+| `nethack` | nethack | The classic roguelike: find the Amulet of Yendor |
+| `crawl` (`dcss`) | crawl | Dungeon Crawl Stone Soup, the console version |
+| `angband` | angband | Dive 100 levels to kill Morgoth |
+| `brogue` | brogue | Brogue CE, a tight 26-level roguelike |
+| `moria` (`umoria`) | moria | Umoria, kill the Balrog |
+| `zork` (`frotz`) | frotz | Frotz's `zgames` menu: Zork I-III, Hitchhiker's Guide, Adventure and more, downloaded on first pick |
+| `kitten` | robotfindskitten | A zen simulation |
+| `tetris` (`bastet`) | bastet | Tetris that picks the worst next piece |
+| `snake` | nsnake | Snake |
+| `invaders` | ninvaders | Space Invaders |
+| `pacman` (`myman`) | myman | Pac-Man |
+| `buggy` (`moon-buggy`) | moon-buggy | Drive a buggy over the Moon |
+| `greed` | greed | Eat your way through a grid of digits |
+| `2048` | 2048-c | Slide and merge tiles |
+| `sudoku` (`nudoku`) | nudoku | Sudoku |
+| `cards` (`solitaire`) | tty-solitaire | Klondike solitaire |
+
+Only the six names in `games` before `kitten` run when typed on their own; the rest need `play`, so typing
+`snake` or `solitaire` still finds those apps.
+
+One-time setup on the phone:
+
+1. Install Termux from [F-Droid](https://f-droid.org/packages/com.termux/) or its
+   [GitHub releases](https://github.com/termux/termux-app/releases), not the Play Store (that build is old and
+   can't install packages). `play` opens the F-Droid page when Termux is missing.
+2. Open Termux once and let it finish setting up, then run:
+
+   ```
+   mkdir -p ~/.termux && echo "allow-external-apps=true" >> ~/.termux/termux.properties && termux-reload-settings
+   ```
+
+   Without it Termux refuses commands from other apps (it shows a notification saying so).
+3. The first `play` asks to let the launcher "Run commands in Termux environment"; the game starts once you
+   allow it. If you chose "don't ask again", the launcher's App info opens: Permissions, Additional
+   permissions. Over adb: `adb shell pm grant dev.textterminal.launcher com.termux.permission.RUN_COMMAND`.
+
+A tiled, touch-friendly NetHack also exists as its own Android app (NetHack by gurrhack, on F-Droid and
+Play); `play nethack` uses the terminal version in Termux instead.
+
 ## Permissions
 
 Each is asked for only when the feature that needs it is first used, unless noted.
@@ -214,6 +263,7 @@ Each is asked for only when the feature that needs it is first used, unless note
 | Do Not Disturb access | `silence`, `vibrate` |
 | Internet, network state, NFC, IR, set wallpaper, set alarm, delete packages | Granted at install |
 | `WRITE_SECURE_SETTINGS` | `icon`, granted once over adb |
+| Run commands in Termux environment | `play` games |
 
 ## Data sources and credits
 
@@ -228,6 +278,7 @@ public data while their screen is open:
 - Planets, eclipses and meteor showers are computed on the phone, no service needed: planet positions after Paul Schlyter's [How to compute planetary positions](https://stjarnhimlen.se/comp/ppcomp.html), eclipses from Jean Meeus's *Astronomical Algorithms* (chapter 54), and shower peaks and rates from the [International Meteor Organization](https://www.imo.net/resources/calendar/)'s working list.
 - Public IP and ISP: [ipinfo.io](https://ipinfo.io) (free tier, no key).
 - ATC audio: [LiveATC.net](https://www.liveatc.net), opened in its own site or app; this app never plays its streams.
+- Games: [Termux](https://termux.dev)'s packages, installed by Termux itself; `zork`'s story files come from the sites in Termux's `zgames` script.
 - Built-in Vizio and Pioneer IR remotes: [Flipper-IRDB](https://github.com/UberGuidoZ/Flipper-IRDB), CC0.
 - Colours: [Gotham](https://terminalcolors.com/themes/gotham/default/).
 

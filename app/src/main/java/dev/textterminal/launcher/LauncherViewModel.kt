@@ -8,6 +8,7 @@ import dev.textterminal.core.AppSorter
 import dev.textterminal.core.CommandParser
 import dev.textterminal.core.CommandRunner
 import dev.textterminal.core.CrashReport
+import dev.textterminal.core.GameLaunch
 import dev.textterminal.core.HackLine
 import dev.textterminal.core.IrRemote
 import dev.textterminal.core.SymaChannel
@@ -16,6 +17,7 @@ import dev.textterminal.core.OutputLine
 import dev.textterminal.core.OutputLinger
 import dev.textterminal.core.LauncherActions
 import dev.textterminal.core.Stopwatch
+import dev.textterminal.core.TermuxGame
 import dev.textterminal.core.Weather
 import java.time.LocalDateTime
 import kotlinx.coroutines.Job
@@ -23,7 +25,10 @@ import android.os.SystemClock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,6 +63,26 @@ class LauncherViewModel(
         override fun currentWeather() = _weather.value.weather
         override fun weatherProblem() = _weather.value.problem
         override fun refreshWeather() = this@LauncherViewModel.refreshWeather(force = true)
+        override fun playGame(game: TermuxGame): GameLaunch = source.playGame(game).also {
+            if (it == GameLaunch.NEEDS_PERMISSION) {
+                waitingGame = game
+                _askTermux.tryEmit(Unit)
+            }
+        }
+    }
+
+    /** The game that is waiting for the user to allow running commands in Termux. */
+    private var waitingGame: TermuxGame? = null
+    private val _askTermux = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Fires when Android should ask to let the launcher run commands in Termux. */
+    val askTermux: SharedFlow<Unit> = _askTermux.asSharedFlow()
+
+    /** The answer to [askTermux]: once allowed, the waiting game starts. */
+    fun termuxAnswered(allowed: Boolean) {
+        val game = waitingGame ?: return
+        waitingGame = null
+        if (allowed) show(runner.run("play ${game.name}", allApps.value))
     }
     private val runner = CommandRunner(actions, clock = clock).apply {
         stopwatch = source.loadStopwatch()
