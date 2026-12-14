@@ -37,7 +37,7 @@ private class FakeActions : LauncherActions {
         return Outcome.DONE
     }
 
-    var leds: List<Pair<String, String>>? = listOf("always on" to "off", "brightness" to "10")
+    var leds: List<Pair<String, String>>? = listOf("charging" to "on", "battery low" to "off", "missed call" to "red")
     override fun ledStatus() = leds
     override fun openLedSettings(): Boolean {
         calls += "led settings"
@@ -447,7 +447,7 @@ class CommandRunnerTest {
     @Test
     fun ledsShowsStatus() {
         val r = runner.run("leds", apps)
-        assertEquals(listOf("> leds", "always on   off", "brightness  10", "'leds settings' edits"), texts(r))
+        assertEquals(listOf("> leds", "charging    on", "battery low off", "missed call red", "'leds settings' edits"), texts(r))
     }
 
     @Test

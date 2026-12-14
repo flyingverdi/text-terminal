@@ -230,17 +230,21 @@ class LauncherAppsSource(private val context: Context) : AppSource {
         }
     }
 
-    // --- Jelly Star rear LEDs ("LED belt") --------------------------------
-    // Unihertz keeps the LED state in Settings.System keys that any app can
-    // read but only their system apps can change, so `leds` shows the state
-    // and `leds settings` opens their LED settings screen.
+    // --- Jelly Star notification LED -----------------------------------------
+    // Unihertz keeps the front LED's settings in Settings.System keys that any
+    // app can read but only their system apps can change, so `leds` shows them
+    // and `leds settings` opens their LED settings screen. The colors are fixed
+    // per event: the phone ignores a notification channel's own light color.
+    // The rear light strips keep no state in Settings, so there is nothing of
+    // theirs to show.
 
     private val ledKeys = listOf(
-        "always on" to "led_belt_always_on_enabled",
-        "brightness" to "led_belt_brightness",
-        "charging" to "led_belt_charging_enabled",
-        "effects" to "led_belt_effect_enabled",
-        "music" to "led_belt_effect_music_enabled",
+        "charging" to "battery_charging_led",
+        "battery low" to "low_battery_led",
+        "missed call" to "miss_call_led_color",
+        "missed sms" to "unread_notifi_led_color",
+        "other notif" to "other_notifi_led_color",
+        "incoming" to "incoming_led_color",
     )
 
     override fun ledStatus(): List<Pair<String, String>>? {
@@ -248,12 +252,11 @@ class LauncherAppsSource(private val context: Context) : AppSource {
         val values = ledKeys.map { (name, key) -> name to Settings.System.getString(resolver, key) }
         if (values.all { it.second == null }) return null
         return values.map { (name, v) ->
-            name to when {
-                v == null -> "?"
-                name == "brightness" -> v
-                v == "1" -> "on"
-                v == "0" -> "off"
-                else -> v
+            name to when (v) {
+                null -> "?"
+                "1" -> "on"
+                "0" -> "off"
+                else -> v.lowercase()
             }
         }
     }

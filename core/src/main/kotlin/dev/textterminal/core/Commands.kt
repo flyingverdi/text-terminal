@@ -26,7 +26,8 @@ interface LauncherActions {
     fun setRinger(mode: RingerMode): Outcome
 
     /**
-     * The Jelly Star's rear LED settings as short name/value pairs, or null on
+     * The Jelly Star's notification LED settings (which events light it, and
+     * in what color) as short name/value pairs, or null on
      * phones without them. Reading needs no permission; changing them is
      * reserved for the phone's own LED app.
      */
@@ -189,7 +190,7 @@ sealed interface Command {
 
     data class Ringer(val mode: RingerMode) : Command
 
-    /** `leds` shows the rear LED settings; `leds settings` opens the LED app. */
+    /** `leds` shows the notification LED settings; `leds settings` opens the LED app. */
     data class Leds(val open: Boolean) : Command
 
     /** `timer` shows timers; `timer 5m tea` starts one. */
