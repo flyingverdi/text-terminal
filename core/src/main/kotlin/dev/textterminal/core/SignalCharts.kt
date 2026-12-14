@@ -74,8 +74,10 @@ object SignalCharts {
      * (as on a map), the horizon on the ring and straight up in the middle.
      * Each satellite is its constellation's letter, upper case if it is used
      * in the fix. When two land on one spot the used, then stronger, one wins.
+     * [facing] (the phone's compass heading) puts a `*` on the horizon where
+     * the phone points, under any satellite there.
      */
-    fun skyPlot(sats: List<Satellite>, indent: Int = 2): List<SignalLine> {
+    fun skyPlot(sats: List<Satellite>, indent: Int = 2, facing: Double? = null): List<SignalLine> {
         val h = SKY_RY * 2 + 1
         val w = SKY_RX * 2 + 1
         val grid = Array(h) { CharArray(w) { ' ' } }
@@ -89,6 +91,11 @@ object SignalCharts {
         grid[SKY_RY][SKY_RX] = '+'
         // Only north is labelled: E and S are also satellite letters.
         grid[0][SKY_RX] = 'N'
+        facing?.let {
+            val (x, y) = place(0.0, it)
+            grid[y][x] = '*'
+            tints[y][x] = Tint.MAGENTA
+        }
 
         sats.filter { it.elevation >= 0 }
             .sortedWith(compareBy<Satellite> { it.usedInFix }.thenBy { it.cn0 }) // best last, so it wins
@@ -109,6 +116,12 @@ object SignalCharts {
         }
     }
 
+    /** The [CompassRibbon] lined up over the sky plot, so the phone can be turned to match it. */
+    fun skyRibbon(facing: Facing, indent: Int = 2): List<SignalLine> = CompassRibbon.rows(facing, SKY_RX, indent).map {
+        val kind = if (it.part == CompassRibbon.Part.POINTER) SignalLine.Kind.STAT else SignalLine.Kind.DIM
+        SignalLine(it.text, kind, spans = it.spans)
+    }
+
     /** Grid column and row for an elevation and azimuth. */
     private fun place(elevation: Double, azimuth: Double): Pair<Int, Int> {
         val r = (90 - elevation.coerceIn(0.0, 90.0)) / 90
@@ -119,7 +132,7 @@ object SignalCharts {
     }
 
     /** `G gps  E gal` for the constellations in [sats], wrapped to [width]. */
-    fun skyLegend(sats: List<Satellite>, width: Int, indent: Int = 2): List<SignalLine> {
+    fun skyLegend(sats: List<Satellite>, width: Int, indent: Int = 2, withFacing: Boolean = false): List<SignalLine> {
         val present = Constellation.entries.filter { c -> sats.any { it.constellation == c && it.elevation >= 0 } }
         val out = mutableListOf<SignalLine>()
         var text = " ".repeat(indent)
@@ -138,6 +151,9 @@ object SignalCharts {
         }
         if (text.isNotBlank()) out += SignalLine(text, SignalLine.Kind.DIM, spans = spans)
         if (out.isNotEmpty()) out += SignalLine(" ".repeat(indent) + "N up, E right; CAPS: used", SignalLine.Kind.DIM)
+        if (out.isNotEmpty() && withFacing) {
+            out += SignalLine(" ".repeat(indent) + "* where the phone points", SignalLine.Kind.DIM, spans = listOf(Span(indent, indent + 1, Tint.MAGENTA)))
+        }
         return out
     }
 

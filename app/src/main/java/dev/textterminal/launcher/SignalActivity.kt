@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.textterminal.core.SignalSection
@@ -23,6 +24,7 @@ import dev.textterminal.launcher.ui.TerminalTheme
  */
 class SignalActivity : ComponentActivity() {
     private lateinit var scanner: SignalScanner
+    private lateinit var compass: HeadingReader
 
     /** After a "don't ask again", the next tap on "allow access" opens the app's settings instead. */
     private var openSettingsNext = false
@@ -38,13 +40,21 @@ class SignalActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         scanner = SignalScanner.get(this)
+        compass = HeadingReader(applicationContext)
         val section = intent.getStringExtra(EXTRA_SECTION)?.let { name -> SignalSection.entries.firstOrNull { it.name == name } }
         // Ask once when first opened; afterwards only when a section is tapped.
         if (savedInstanceState == null && missing().isNotEmpty()) ask.launch(missing())
         setContent {
             TerminalTheme {
                 val snapshot by scanner.snapshot.collectAsStateWithLifecycle()
-                SignalScreen(snapshot, initialSection = section, onProblemTap = ::askAgain, onLogTap = ::toggleLog)
+                val facing by compass.facing.collectAsStateWithLifecycle()
+                // True north needs the local declination; once is enough, it barely changes.
+                val lat = snapshot.fix?.latitude
+                val lon = snapshot.fix?.longitude
+                LaunchedEffect(lat != null && lon != null) {
+                    if (lat != null && lon != null) compass.setPlace(lat, lon)
+                }
+                SignalScreen(snapshot, initialSection = section, facing = facing, onProblemTap = ::askAgain, onLogTap = ::toggleLog)
             }
         }
     }
@@ -52,10 +62,12 @@ class SignalActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         scanner.acquire(SCANNER_USER)
+        compass.start()
     }
 
     override fun onStop() {
         scanner.release(SCANNER_USER)
+        compass.stop()
         super.onStop()
     }
 

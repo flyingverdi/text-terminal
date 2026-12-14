@@ -78,12 +78,6 @@ data class Aircraft(
     }
 }
 
-/**
- * Which way the top of the phone points, in degrees from true north, from
- * its compass. [unsure] when Android says the compass needs calibrating.
- */
-data class Facing(val heading: Double, val unsure: Boolean = false)
-
 /** Where the phone is, for the middle of the radar. */
 data class RadarPlace(val latitude: Double, val longitude: Double, val accuracyMeters: Double? = null)
 
@@ -433,57 +427,12 @@ object RadarFormat {
     }
 
     /** Degrees per character on the compass ribbon. */
-    const val RIBBON_STEP = 5
+    const val RIBBON_STEP = CompassRibbon.STEP
 
-    private val POINTS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
-
-    /**
-     * A strip of compass lined up with the map, centred on where the phone
-     * points: `.` every 15 degrees, the eight compass points, N in red, and
-     * a `^` under the middle with the heading. When north is off the strip,
-     * `<N` or `N>` at the end says which way to turn.
-     */
-    fun ribbon(facing: Facing): List<RadarLine> {
-        val w = MAP_RX * 2 + 1
-        val chars = CharArray(w) { ' ' }
-        val tints = arrayOfNulls<Tint>(w)
-        val h = (facing.heading % 360 + 360) % 360
-        for (col in 0 until w) {
-            val deg = h + (col - MAP_RX) * RIBBON_STEP
-            val off = ((deg % 15) + 15) % 15
-            if (off < RIBBON_STEP / 2.0 || off >= 15 - RIBBON_STEP / 2.0) chars[col] = '.'
-        }
-        var northShown = false
-        // North last, so it wins a crowded spot.
-        (POINTS.indices.drop(1) + 0).forEach { i ->
-            val label = POINTS[i]
-            val offset = ((i * 45 - h + 540) % 360) - 180
-            val col = MAP_RX + (offset / RIBBON_STEP).roundToInt()
-            if (col < 0 || col + label.length > w) return@forEach
-            label.forEachIndexed { k, ch ->
-                chars[col + k] = ch
-                tints[col + k] = if (i == 0) Tint.RED else Tint.BRIGHT
-            }
-            if (i == 0) northShown = true
-        }
-        if (!northShown) {
-            val left = ((h + 360) % 360) < 180 // north is to the left when facing east-ish
-            val (at, text) = if (left) 0 to "<N" else (w - 2) to "N>"
-            text.forEachIndexed { k, ch ->
-                chars[at + k] = ch
-                tints[at + k] = Tint.RED
-            }
-        }
-        val pad = " "
-        val strip = pad + String(chars)
-        val spans = tints.indices.mapNotNull { col -> tints[col]?.let { Span(pad.length + col, pad.length + col + 1, it) } }
-        val pointer = pad + " ".repeat(MAP_RX) + "^ %03d %s".format(Locale.US, h.roundToInt() % 360, Geo.compass(h))
-        val out = mutableListOf(
-            RadarLine(strip.trimEnd(), RadarLine.Kind.DIM, spans = spans.filter { it.end <= strip.trimEnd().length }),
-            RadarLine(pointer, RadarLine.Kind.STAT, spans = listOf(Span(pad.length + MAP_RX, pad.length + MAP_RX + 1, Tint.MAGENTA))),
-        )
-        if (facing.unsure) out += RadarLine(" compass unsure: wave in 8s", RadarLine.Kind.DIM, spans = listOf(Span(1, 27, Tint.ORANGE)))
-        return out
+    /** The [CompassRibbon] lined up over the map. */
+    fun ribbon(facing: Facing): List<RadarLine> = CompassRibbon.rows(facing, MAP_RX, 1).map {
+        val kind = if (it.part == CompassRibbon.Part.POINTER) RadarLine.Kind.STAT else RadarLine.Kind.DIM
+        RadarLine(it.text, kind, spans = it.spans)
     }
 
     /** Grid column and row for a fraction of the range and a bearing. */

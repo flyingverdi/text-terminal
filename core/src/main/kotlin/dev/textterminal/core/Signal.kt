@@ -169,11 +169,11 @@ object SignalFormat {
     const val WIDTH = 28
 
     /** Lines for the chosen [sections], in the order of [SignalSection], with a blank line between them. */
-    fun lines(s: SignalSnapshot, sections: Set<SignalSection> = SignalSection.entries.toSet()): List<SignalLine> =
+    fun lines(s: SignalSnapshot, sections: Set<SignalSection> = SignalSection.entries.toSet(), facing: Facing? = null): List<SignalLine> =
         SignalSection.entries.filter { it in sections }.mapIndexed { i, section ->
             val body = when (section) {
                 SignalSection.CELL -> cell(s.cells, s.history, s.handoffs, s.nowMillis)
-                SignalSection.GNSS -> gnss(s.satellites, s.fix, s.ttffMillis, s.units)
+                SignalSection.GNSS -> gnss(s.satellites, s.fix, s.ttffMillis, s.units, facing)
                 SignalSection.WIFI -> wifi(s.wifi, s.history, s.nowMillis)
                 SignalSection.BLUETOOTH -> bluetooth(s.bluetooth)
             }
@@ -355,7 +355,14 @@ object SignalFormat {
     private fun satRow(mark: Char, sys: String, id: String, band: String, el: String, az: String, snr: String, bar: String) =
         "$mark${sys.padEnd(3)} ${id.padStart(3)} ${band.padEnd(2)} ${el.padStart(3)} ${az.padStart(3)} ${snr.padStart(3)} $bar"
 
-    fun gnss(part: SignalPart<Satellite>, fix: GnssFix?, ttffMillis: Long? = null, units: Units = Units.METRIC): List<SignalLine> {
+    /** [facing] (the phone's compass) adds a compass ribbon over the sky plot, for lining the phone up with it. */
+    fun gnss(
+        part: SignalPart<Satellite>,
+        fix: GnssFix?,
+        ttffMillis: Long? = null,
+        units: Units = Units.METRIC,
+        facing: Facing? = null,
+    ): List<SignalLine> {
         val sats = part.items.sortedWith(compareByDescending<Satellite> { it.usedInFix }.thenByDescending { it.cn0 })
         val used = sats.count { it.usedInFix }
         val out = mutableListOf(header("gnss", if (sats.isEmpty()) "" else "$used/${sats.size}"))
@@ -372,8 +379,9 @@ object SignalFormat {
         out += empty(part, "no satellites")
         if (part.problem != null || sats.isEmpty()) return out
 
-        out += SignalCharts.skyPlot(sats)
-        out += SignalCharts.skyLegend(sats, WIDTH)
+        facing?.let { out += SignalCharts.skyRibbon(it) }
+        out += SignalCharts.skyPlot(sats, facing = facing?.heading)
+        out += SignalCharts.skyLegend(sats, WIDTH, withFacing = facing != null)
         out += BLANK
 
         // Per constellation: how many help the fix, how many are seen, and their C/N0.

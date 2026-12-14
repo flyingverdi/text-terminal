@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import dev.textterminal.core.BtDevice
 import dev.textterminal.core.CellTower
 import dev.textterminal.core.Constellation
+import dev.textterminal.core.Facing
 import dev.textterminal.core.GnssFix
 import dev.textterminal.core.Satellite
 import dev.textterminal.core.SignalFormat
@@ -124,16 +125,18 @@ private fun SignalRow(line: SignalLine, onTap: (() -> Unit)?) {
  * Stateless apart from the chosen tab, so tests drive it with a fake
  * [SignalSnapshot]. A tap on a problem line (such as "allow access") calls
  * [onProblemTap]; a tap on the log line under the tabs calls [onLogTap].
+ * [facing] (the phone's compass) adds a compass ribbon over the sky plot.
  */
 @Composable
 fun SignalScreen(
     snapshot: SignalSnapshot,
     initialSection: SignalSection? = null,
+    facing: Facing? = null,
     onProblemTap: () -> Unit = {},
     onLogTap: () -> Unit = {},
 ) {
     var section by rememberSaveable { mutableStateOf(initialSection) }
-    val lines = SignalFormat.lines(snapshot, section?.let { setOf(it) } ?: SignalSection.entries.toSet())
+    val lines = SignalFormat.lines(snapshot, section?.let { setOf(it) } ?: SignalSection.entries.toSet(), facing)
 
     Column(
         Modifier
@@ -194,6 +197,7 @@ private fun SignalScreenPreview() {
                 wifi = SignalPart(listOf(WifiNetwork("home", "a", -48, 5180, connected = true))),
                 bluetooth = SignalPart(listOf(BtDevice("Buds", "00:11:22:33:44:55", -60))),
             ),
+            facing = Facing(20.0),
         )
     }
 }

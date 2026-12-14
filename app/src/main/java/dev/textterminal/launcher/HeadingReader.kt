@@ -18,10 +18,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The phone's compass for Flight Radar: which way the top of the phone
- * points when it lies flat, or the back camera points when it's held up,
- * in degrees from true north (magnetic north corrected by the local
- * declination once [setPlace] gives a place). Uses the fused rotation vector,
+ * The phone's compass for Flight Radar and the GNSS sky plot: which way
+ * the top of the phone points when it lies flat, or the back camera points
+ * when it's held up, in degrees from true north (magnetic north corrected
+ * by the local declination once [setPlace] gives a place). Uses the fused
+ * rotation vector,
  * else the magnetometer-only one, else accelerometer plus magnetometer.
  * Smoothed and published [TICK_MS] apart; null when the phone has no compass.
  * Only runs between [start] and [stop].
