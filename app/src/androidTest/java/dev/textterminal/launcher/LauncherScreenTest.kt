@@ -2,6 +2,9 @@ package dev.textterminal.launcher
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -79,7 +82,7 @@ private class FakeWeatherSource(var allowed: Boolean, var result: Weather?) : We
     }
 }
 
-private val sampleWeather = Weather(34.0, 62, 2, true, 8.0, 45.0, 40, 0.02, PrecipType.RAIN, Units.IMPERIAL, LocalDateTime.of(2026, 12, 9, 23, 5))
+private val sampleWeather = Weather(34.0, 62, 2, true, 8.0, 45.0, 40, 0.02, PrecipType.RAIN, Units.IMPERIAL, LocalDateTime.of(2026, 12, 9, 23, 5), feelsLike = 29.0, uvIndex = 0.4, aqi = 42)
 
 @RunWith(AndroidJUnit4::class)
 class LauncherScreenTest {
@@ -312,11 +315,19 @@ class LauncherScreenTest {
     }
 
     @Test
-    fun weatherShowsTwoLinesUnderTheClock() {
+    fun weatherShowsThreeLinesAtTheTopOfTheList() {
         show(FakeWeatherSource(allowed = true, result = sampleWeather))
         rule.waitForIdle()
-        rule.onNodeWithText(WeatherFormat.line1(sampleWeather)).assertIsDisplayed()
-        rule.onNodeWithText(WeatherFormat.line2(sampleWeather)).assertIsDisplayed()
+        val inList = hasAnyAncestor(hasTestTag(Tags.APP_LIST))
+        rule.onNode(hasText(WeatherFormat.line1(sampleWeather)) and inList).assertIsDisplayed()
+        rule.onNode(hasText(WeatherFormat.line2(sampleWeather)) and inList).assertIsDisplayed()
+        rule.onNode(hasText("feels 29°F uv0 aqi42") and inList).assertIsDisplayed()
+    }
+
+    @Test
+    fun appCountScrollsWithTheList() {
+        show()
+        rule.onNode(hasText("# 5 apps") and hasAnyAncestor(hasTestTag(Tags.APP_LIST))).assertIsDisplayed()
     }
 
     @Test

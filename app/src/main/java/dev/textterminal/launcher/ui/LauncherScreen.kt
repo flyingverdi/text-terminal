@@ -51,10 +51,12 @@ import dev.textterminal.core.PrecipType
 import dev.textterminal.core.Sky
 import dev.textterminal.core.Weather
 import dev.textterminal.core.WeatherCodes
+import dev.textterminal.core.UvIndex
 import dev.textterminal.core.WeatherFormat
 import dev.textterminal.launcher.LauncherViewModel
 import dev.textterminal.core.LetterAccent
 import dev.textterminal.core.matchRange
+import kotlin.math.roundToInt
 import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 
@@ -102,28 +104,10 @@ fun LauncherScreen(
             style = TerminalText,
             modifier = Modifier.testTag(Tags.CLOCK),
         )
-        WeatherLines(weather, onWeatherTap)
         if (stopwatchLine != null) {
             Text(stopwatchLine, style = TerminalText, color = Gotham.green, modifier = Modifier.testTag(Tags.STOPWATCH))
         }
         val noMatch = apps.isEmpty() && filter.isNotBlank()
-        Text(
-            // While a sum is typed, its answer takes the place of the app count.
-            text = when {
-                calcPreview != null -> "# $calcPreview"
-                noMatch -> "# no match for '${filter.trim()}'"
-                else -> "# ${apps.size} apps"
-            },
-            style = TerminalText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            color = when {
-                calcPreview != null -> Gotham.green
-                noMatch -> Gotham.red
-                else -> Gotham.comment
-            },
-            modifier = Modifier.padding(bottom = 6.dp).testTag(Tags.COUNT),
-        )
 
         val accentSlots = remember(apps) { LetterAccent.groupSlots(apps.map { it.label }, RowAccents.size) }
         // Back to the top whenever the filter changes, including after a
@@ -137,6 +121,10 @@ fun LauncherScreen(
                 .fillMaxWidth()
                 .testTag(Tags.APP_LIST),
         ) {
+            // The weather and the app count are the first rows of the list, so
+            // they scroll away with it and leave the apps more room.
+            item(key = "header:weather") { WeatherLines(weather, onWeatherTap) }
+            item(key = "header:count") { CountLine(apps.size, noMatch, filter, calcPreview) }
             itemsIndexed(apps, key = { _, app -> app.key }) { i, app ->
                 AppRow(app, RowAccents[accentSlots[i]], filter, onAppTap, onLongPress)
             }
@@ -152,6 +140,28 @@ fun LauncherScreen(
             onSubmit = onSubmit,
         )
     }
+}
+
+/** `# 5 apps`, or the calc answer while a sum is typed, or why nothing matched. */
+@Composable
+private fun CountLine(count: Int, noMatch: Boolean, filter: String, calcPreview: String?) {
+    Text(
+        // While a sum is typed, its answer takes the place of the app count.
+        text = when {
+            calcPreview != null -> "# $calcPreview"
+            noMatch -> "# no match for '${filter.trim()}'"
+            else -> "# $count apps"
+        },
+        style = TerminalText,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        color = when {
+            calcPreview != null -> Gotham.green
+            noMatch -> Gotham.red
+            else -> Gotham.comment
+        },
+        modifier = Modifier.padding(bottom = 6.dp).testTag(Tags.COUNT),
+    )
 }
 
 /** Accent colours for the row markers, stepped through in order, one per letter group. */
@@ -217,8 +227,9 @@ private fun OutputLog(lines: List<OutputLine>) {
 }
 
 /**
- * Two short weather lines under the clock, or one dim line saying why there is
- * no weather (tap it, e.g. to allow location). Nothing when weather is off.
+ * Up to three short weather lines at the top of the list, or one dim line
+ * saying why there is no weather (tap it, e.g. to allow location). Nothing
+ * when weather is off.
  */
 @Composable
 private fun WeatherLines(ui: LauncherViewModel.WeatherUi, onTap: () -> Unit) {
@@ -228,6 +239,7 @@ private fun WeatherLines(ui: LauncherViewModel.WeatherUi, onTap: () -> Unit) {
         if (w != null) {
             Text(weatherLine1(w), style = TerminalText, softWrap = false, maxLines = 1)
             Text(weatherLine2(w), style = TerminalText, softWrap = false, maxLines = 1)
+            weatherLine3(w)?.let { Text(it, style = TerminalText, softWrap = false, maxLines = 1) }
         }
         val problem = ui.problem ?: if (w == null) "weather: loading" else null
         if (problem != null) {
@@ -269,6 +281,27 @@ private fun weatherLine2(w: Weather): AnnotatedString = buildAnnotatedString {
     addStyle(SpanStyle(color = Gotham.foregroundDim), symbolEnd + 1, speedStart)
     addStyle(SpanStyle(color = Gotham.green), speedStart, text.length)
 }
+
+/** Same text as [WeatherFormat.line3]: feels-like in yellow, UV and AQI coloured by how bad they are. */
+private fun weatherLine3(w: Weather): AnnotatedString? {
+    val text = WeatherFormat.line3(w) ?: return null
+    return buildAnnotatedString {
+        append(text)
+        fun colour(word: String, color: Color) {
+            val start = text.indexOf(word).takeIf { it >= 0 } ?: return
+            val end = text.indexOf(' ', start + word.length).takeIf { it >= 0 } ?: text.length
+            addStyle(SpanStyle(color = Gotham.comment), start, start + word.length)
+            addStyle(SpanStyle(color = color), start + word.length, end)
+        }
+        colour("feels ", Gotham.yellow)
+        w.uvIndex?.let { colour("uv", levelColor(UvIndex.level(it.roundToInt()))) }
+        w.aqi?.let { colour("aqi", levelColor(w.aqiScale.level(it))) }
+    }
+}
+
+/** Green for fine through red and magenta for dangerous. */
+private fun levelColor(level: Int): Color =
+    listOf(Gotham.green, Gotham.yellow, Gotham.orange, Gotham.red, Gotham.magenta, Gotham.magenta)[level.coerceIn(0, 5)]
 
 // A weight with fill = false would reserve space it doesn't use, leaving an
 // empty band when the keyboard closes, so the log gets a plain height cap.

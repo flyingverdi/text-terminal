@@ -36,6 +36,38 @@ class WeatherFormatTest {
     }
 
     @Test
+    fun thirdLineHasFeelsLikeUvAndAqi() {
+        val w = sample().copy(feelsLike = 28.6, uvIndex = 3.4, aqi = 42)
+        assertEquals("feels 29°F uv3 aqi42", WeatherFormat.line3(w))
+        assertEquals("uv3 aqi42", WeatherFormat.line3(w.copy(feelsLike = null)))
+        assertNull(WeatherFormat.line3(sample()))
+        val worst = w.copy(feelsLike = -40.0, uvIndex = 11.0, aqi = 500)
+        assertTrue(WeatherFormat.visibleLength(WeatherFormat.line3(worst)!!) <= WeatherFormat.LINE_WIDTH)
+    }
+
+    @Test
+    fun detailsIncludeTheNewValues() {
+        val lines = WeatherFormat.details(sample().copy(feelsLike = 28.6, uvIndex = 6.2, aqi = 160))
+        assertTrue("feels    29°F" in lines)
+        assertTrue("uv       6 high" in lines)
+        assertTrue("aqi      160 unhealthy" in lines)
+        val worst = WeatherFormat.details(sample().copy(feelsLike = -40.0, uvIndex = 11.0, aqi = 500))
+        worst.forEach { assertTrue(it.length <= 22, "too wide: $it") }
+    }
+
+    @Test
+    fun aqiAndUvBands() {
+        assertEquals("good", AqiScale.US.describe(50))
+        assertEquals("sensitive", AqiScale.US.describe(101))
+        assertEquals(5, AqiScale.US.level(350))
+        assertEquals("fair", AqiScale.EU.describe(35))
+        assertEquals(AqiScale.EU, AqiScale.forUnits(Units.METRIC))
+        assertEquals("low", UvIndex.describe(2))
+        assertEquals("extreme", UvIndex.describe(11))
+        (0..600).forEach { assertTrue(AqiScale.US.describe(it).length <= 9) }
+    }
+
+    @Test
     fun precipSymbolShowsTheType() {
         assertTrue(WeatherFormat.line2(sample(type = PrecipType.SNOW)).startsWith("❄"))
         assertTrue(WeatherFormat.line2(sample(type = PrecipType.MIX)).startsWith("☂\uFE0E❄"))
@@ -137,6 +169,36 @@ class OpenMeteoTest {
     fun missingChanceIsNull() {
         val noChance = json.replace("\"precipitation_probability_max\":[40]", "\"precipitation_probability_max\":[null]")
         assertNull(OpenMeteo.parse(noChance, Units.IMPERIAL, updated).precipChance)
+    }
+
+    @Test
+    fun parsesFeelsLikeUvAndAqi() {
+        val withExtras = json.replace("\"weather_code\"", "\"apparent_temperature\":28.6,\"uv_index\":0.0,\"weather_code\"")
+        val air = """{"current":{"time":"2026-12-09T23:00","us_aqi":42}}"""
+        val w = OpenMeteo.parse(withExtras, Units.IMPERIAL, updated, air)
+        assertEquals(28.6, w.feelsLike)
+        assertEquals(0.0, w.uvIndex)
+        assertEquals(42, w.aqi)
+        assertEquals(AqiScale.US, w.aqiScale)
+    }
+
+    @Test
+    fun missingExtrasAreNull() {
+        val w = OpenMeteo.parse(json, Units.IMPERIAL, updated, "not json")
+        assertNull(w.feelsLike)
+        assertNull(w.uvIndex)
+        assertNull(w.aqi)
+        assertNull(OpenMeteo.parseAqi("""{"current":{"us_aqi":null}}""", AqiScale.US))
+        assertNull(OpenMeteo.parseAqi(null, AqiScale.US))
+    }
+
+    @Test
+    fun airQualityUrlAsksForTheScale() {
+        val url = OpenMeteo.airQualityUrl(39.7392, -104.9903, AqiScale.US)
+        assertTrue(url.startsWith("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=39.74&longitude=-104.99"))
+        assertTrue("current=us_aqi" in url)
+        assertTrue("apparent_temperature" in OpenMeteo.url(1.0, 1.0, Units.METRIC))
+        assertTrue("uv_index" in OpenMeteo.url(1.0, 1.0, Units.METRIC))
     }
 
     @Test
