@@ -289,7 +289,7 @@ private fun weatherLine3(w: Weather): AnnotatedString? {
         append(text)
         fun colour(word: String, color: Color) {
             val start = text.indexOf(word).takeIf { it >= 0 } ?: return
-            val end = text.indexOf(' ', start).takeIf { it >= 0 } ?: text.length
+            val end = text.indexOf(' ', start + word.length).takeIf { it >= 0 } ?: text.length
             addStyle(SpanStyle(color = Gotham.comment), start, start + word.length)
             addStyle(SpanStyle(color = color), start + word.length, end)
         }
