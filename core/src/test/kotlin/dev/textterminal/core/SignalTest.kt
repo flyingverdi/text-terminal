@@ -388,6 +388,31 @@ class SignalTest {
     }
 
     @Test
+    fun compassRibbonSitsOverTheSkyPlot() {
+        val sats = listOf(Satellite(Constellation.GPS, 1, 40.0, 30.0, 90.0, usedInFix = true))
+        val mid = 2 + SignalCharts.SKY_RX
+        val ribbon = SignalCharts.skyRibbon(Facing(90.0))
+        ribbon.forEach { assertTrue(it.text.length <= SignalFormat.WIDTH, "too wide: '${it.text}'") }
+        assertEquals('E', ribbon[0].text[mid], ribbon[0].text)
+        assertEquals('^', ribbon[1].text[mid])
+        assertTrue(ribbon[1].text.endsWith("^ 090 E"), ribbon[1].text)
+        assertTrue(ribbon[0].text.startsWith("  <N"), ribbon[0].text) // north is off the strip, to the left
+
+        // The phone's direction on the horizon ring: east is the right end of the middle row.
+        val plot = SignalCharts.skyPlot(emptyList(), facing = 90.0)
+        assertEquals('*', plot[SignalCharts.SKY_RY].text[2 + SignalCharts.SKY_RX * 2])
+
+        val lines = SignalFormat.gnss(SignalPart(sats), null, facing = Facing(90.0)).map { it.text }
+        val top = lines.indexOfFirst { it.endsWith("^ 090 E") }
+        assertTrue(top > 0, lines.joinToString("\n"))
+        assertEquals('N', lines[top + 1][mid]) // the plot follows right under the ribbon
+        assertTrue("  * where the phone points" in lines)
+        lines.forEach { assertTrue(it.length <= SignalFormat.WIDTH, "too wide: '$it'") }
+        val none = SignalFormat.gnss(SignalPart(sats), null).map { it.text }
+        assertTrue(none.none { '^' in it || "phone points" in it }, none.joinToString("\n"))
+    }
+
+    @Test
     fun skyLegendWrapsAndOnlyNamesWhatIsUp() {
         val all = Constellation.entries.map { Satellite(it, 1, 30.0, 20.0, 0.0, false) }
         val legend = SignalCharts.skyLegend(all, SignalFormat.WIDTH)
