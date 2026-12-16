@@ -32,6 +32,7 @@ import dev.textterminal.launcher.ui.HackTags
 import dev.textterminal.launcher.ui.HeliTags
 import dev.textterminal.launcher.ui.IrTags
 import dev.textterminal.launcher.ui.LauncherRoute
+import dev.textterminal.launcher.ui.LauncherScreen
 import dev.textterminal.launcher.ui.Tags
 import dev.textterminal.launcher.ui.TerminalTheme
 import java.time.LocalDateTime
@@ -125,6 +126,29 @@ class LauncherScreenTest {
     fun showsAppCount() {
         show()
         rule.onNodeWithText("# 5 apps").assertIsDisplayed()
+    }
+
+    @Test
+    fun notificationCountsShowOnlyWhereThereAreSome() {
+        val apps = listOf("Maps", "Messages", "Phone").map { AppEntry(it, "p.$it", "Main") }
+        rule.setContent {
+            TerminalTheme {
+                LauncherScreen(
+                    apps = apps,
+                    query = "",
+                    output = emptyList(),
+                    now = LocalDateTime.of(2026, 12, 9, 23, 7),
+                    onQueryChange = {},
+                    onSubmit = {},
+                    onAppTap = {},
+                    onLongPress = {},
+                    badges = mapOf("p.Messages" to 3, "p.Phone" to 150),
+                )
+            }
+        }
+        rule.onNodeWithTag(Tags.badge(apps[1]), useUnmergedTree = true).assertTextEquals("3")
+        rule.onNodeWithTag(Tags.badge(apps[2]), useUnmergedTree = true).assertTextEquals("99+")
+        rule.onNodeWithTag(Tags.badge(apps[0]), useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

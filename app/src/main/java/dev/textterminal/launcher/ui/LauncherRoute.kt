@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.textterminal.core.AppEntry
 import dev.textterminal.launcher.LauncherViewModel
+import dev.textterminal.launcher.NotificationCounter
 import java.time.LocalDateTime
 
 /** Connects [LauncherScreen] to the view model. Used by the activity and by UI tests. */
@@ -40,6 +41,7 @@ fun LauncherRoute(
     val hack by viewModel.hack.collectAsStateWithLifecycle()
     val remote by viewModel.remote.collectAsStateWithLifecycle()
     val heli by viewModel.heli.collectAsStateWithLifecycle()
+    val badges by NotificationCounter.badges.collectAsStateWithLifecycle()
 
     // While the stopwatch runs and the screen is visible, redraw once a second.
     var tick by remember { mutableLongStateOf(viewModel.now()) }
@@ -74,6 +76,7 @@ fun LauncherRoute(
     Box {
         LauncherScreen(
             apps = apps,
+            badges = badges,
             query = query,
             output = output,
             now = now,

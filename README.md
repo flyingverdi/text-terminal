@@ -80,6 +80,7 @@ Type at the `>` prompt. Anything that isn't a command filters the list, and Ente
 | `weather [refresh]` | Weather details; `refresh` fetches now |
 | `alarm` | Shows the next alarm. `alarm 6:30am [weekdays\|mon,wed\|sat-sun] [label]` adds one in the Clock app; `alarm list` opens Clock to see or edit alarms; `alarm off [next\|7am\|label\|all]`; `alarm snooze`; `alarm help` |
 | `sw [start\|stop\|lap\|reset]` | Stopwatch (also `stopwatch`). While it has time on it, a green line under the clock shows it. `sw` alone prints the time and laps. |
+| `badges [settings]` | Red notification counts at the end of each app's line (only when the app has some). Needs notification access for the launcher once: `badges` opens that screen, or from a PC run `adb shell cmd notification allow_listener dev.textterminal.launcher/.NotificationCounter`. Only counts are read, never what the notifications say |
 | `leds [settings]` | Shows the Jelly Star's rear LED settings; `leds settings` opens Unihertz's LED app to change them |
 | `wallpaper [plain]` | Sets the lock screen to the launcher's divider and prompt and the home wallpaper to its background (see below); `plain` sets the plain background on both |
 | `hack [target]` | Just for fun: a green-on-black "movie hacking" screen that types out fake scans, password cracking and decryption, then ACCESS GRANTED. Nothing real happens. Tap to skip to the end, tap again (or Back) to close. |
