@@ -64,6 +64,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // If the launcher was updated, Android may not have bound the counter again yet.
+    override fun onStart() {
+        super.onStart()
+        NotificationCounter.rebind(this)
+    }
+
     // Pressing Home while already on the home screen clears the prompt and output.
     // The IR Remote app entry arrives here too, as an alias of this activity.
     override fun onNewIntent(intent: Intent) {

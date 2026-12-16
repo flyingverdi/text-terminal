@@ -44,6 +44,13 @@ private class FakeActions : LauncherActions {
         return leds != null
     }
 
+    var badges: Boolean? = false
+    override fun badgesAllowed() = badges
+    override fun openBadgeSettings(): Boolean {
+        calls += "badge settings"
+        return badges != null
+    }
+
     var hasClock = true
     override fun startTimer(seconds: Int, label: String?): Boolean {
         if (hasClock) calls += "timer $seconds $label"
@@ -235,6 +242,13 @@ class DeviceCommandParserTest {
         assertEquals(Command.Leds(open = false), p("leds"))
         assertEquals(Command.Leds(open = true), p("led settings"))
         assertIs<Command.Usage>(p("leds rainbow"))
+    }
+
+    @Test
+    fun badgesParse() {
+        assertEquals(Command.BadgesCmd(open = false), p("badges"))
+        assertEquals(Command.BadgesCmd(open = true), p("badges settings"))
+        assertIs<Command.Usage>(p("badges red"))
     }
 
     @Test
@@ -454,6 +468,28 @@ class CommandRunnerTest {
     fun ledsSettingsOpensTheLedApp() {
         runner.run("leds settings", apps)
         assertEquals(listOf("led settings"), actions.calls)
+    }
+
+    @Test
+    fun badgesOffOpensNotificationAccess() {
+        val r = runner.run("badges", apps)
+        assertEquals(listOf("badge settings"), actions.calls)
+        assertEquals(listOf("> badges", "badges: allow", "notification access", "for this launcher"), texts(r))
+    }
+
+    @Test
+    fun badgesOnSaysSo() {
+        actions.badges = true
+        assertEquals("badges: on", texts(runner.run("badges", apps))[1])
+        assertEquals(emptyList(), actions.calls)
+        runner.run("badges settings", apps)
+        assertEquals(listOf("badge settings"), actions.calls)
+    }
+
+    @Test
+    fun badgesOnAPhoneWithout() {
+        actions.badges = null
+        assertEquals("badges: not on phone", texts(runner.run("badges", apps)).last())
     }
 
     @Test

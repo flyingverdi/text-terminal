@@ -44,6 +44,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.textterminal.core.AppEntry
+import dev.textterminal.core.Badges
 import dev.textterminal.core.ClockFormatter
 import dev.textterminal.core.CommandParser
 import dev.textterminal.core.OutputLine
@@ -70,6 +71,7 @@ object Tags {
     const val STOPWATCH = "stopwatch"
     const val WEATHER = "weather"
     fun app(app: AppEntry) = "app:${app.key}"
+    fun badge(app: AppEntry) = "badge:${app.key}"
 }
 
 /**
@@ -90,6 +92,8 @@ fun LauncherScreen(
     onAppTap: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
     modifier: Modifier = Modifier,
+    /** Notification counts by package name, shown in red at the end of an app's line. */
+    badges: Map<String, Int> = emptyMap(),
 ) {
     val filter = CommandParser.filterText(query)
     Column(
@@ -126,7 +130,7 @@ fun LauncherScreen(
             item(key = "header:weather") { WeatherLines(weather, onWeatherTap) }
             item(key = "header:count") { CountLine(apps.size, noMatch, filter, calcPreview) }
             itemsIndexed(apps, key = { _, app -> app.key }) { i, app ->
-                AppRow(app, RowAccents[accentSlots[i]], filter, onAppTap, onLongPress)
+                AppRow(app, RowAccents[accentSlots[i]], filter, Badges.forApp(badges, app), onAppTap, onLongPress)
             }
         }
 
@@ -173,6 +177,7 @@ private fun AppRow(
     app: AppEntry,
     accent: Color,
     query: String,
+    badge: String?,
     onTap: (AppEntry) -> Unit,
     onLongPress: (AppEntry) -> Unit,
 ) {
@@ -185,7 +190,23 @@ private fun AppRow(
     ) {
         Text("> ", style = TerminalText, color = accent)
         // One line per app: a long name is cut with … rather than wrapped.
-        Text(highlightMatch(app.label, query), style = TerminalText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            highlightMatch(app.label, query),
+            style = TerminalText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        // How many notifications the app has, only when it has some.
+        if (badge != null) {
+            Text(
+                badge,
+                style = TerminalText,
+                color = Gotham.red,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 8.dp).testTag(Tags.badge(app)),
+            )
+        }
     }
 }
 
@@ -402,6 +423,7 @@ private fun LauncherScreenPreview() {
             onSubmit = {},
             onAppTap = {},
             onLongPress = {},
+            badges = mapOf("p.Clock" to 1, "p.Phone" to 3),
         )
     }
 }

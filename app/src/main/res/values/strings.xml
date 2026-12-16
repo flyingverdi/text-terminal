@@ -14,6 +14,7 @@
     <string name="flight_radar">Radar</string>
     <!-- Signal Viewer's walk/drive log notification. -->
     <string name="signal_log_channel">Signal log</string>
+    <string name="badges_listener">App list notification counts</string>
     <string name="signal_log_title">Logging signal</string>
     <string name="signal_log_stop">Stop</string>
 </resources>

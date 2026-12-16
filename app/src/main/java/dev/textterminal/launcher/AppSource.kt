@@ -453,6 +453,15 @@ class LauncherAppsSource(private val context: Context) : AppSource {
 
     override fun lastCrash(): String? = CrashLog.last(context)
     override fun clearCrash() = CrashLog.clear(context)
+
+    override fun badgesAllowed(): Boolean = NotificationCounter.isAllowed(context)
+
+    /** Straight to the launcher's own switch if the phone has that screen, else the list of apps. */
+    override fun openBadgeSettings(): Boolean =
+        tryStart(
+            Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, NotificationCounter.component(context).flattenToString()),
+        ) || tryStart(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     override fun takeCrashNotice(): Boolean = CrashLog.takeUnseen(context)
 
     private val wallpaper by lazy { WallpaperPainter(context) }

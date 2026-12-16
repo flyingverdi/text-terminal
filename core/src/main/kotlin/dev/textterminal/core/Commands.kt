@@ -157,6 +157,15 @@ interface LauncherActions {
 
     /** Forgets the saved crash. */
     fun clearCrash() {}
+
+    /**
+     * Whether the launcher may read notifications, for the counts in the app
+     * list. Null on phones where there is no such setting.
+     */
+    fun badgesAllowed(): Boolean? = null
+
+    /** Opens Android's notification access screen. False if there is none. */
+    fun openBadgeSettings(): Boolean = false
 }
 
 enum class StopwatchAction { START, STOP, LAP, RESET }
@@ -197,6 +206,9 @@ sealed interface Command {
 
     /** `leds` shows the rear LED settings; `leds settings` opens the LED app. */
     data class Leds(val open: Boolean) : Command
+
+    /** `badges` says if notification counts are on; `badges settings` opens notification access. */
+    data class BadgesCmd(val open: Boolean) : Command
 
     /** `timer` shows timers; `timer 5m tea` starts one. */
     data class Timer(val seconds: Int?, val label: String?) : Command
@@ -408,6 +420,11 @@ object CommandParser {
             "" -> Command.Leds(open = false)
             "settings", "set", "open" -> Command.Leds(open = true)
             else -> Command.Usage("usage: leds [settings]")
+        }
+        "badges", "badge" -> when (arg) {
+            "" -> Command.BadgesCmd(open = false)
+            "settings", "set", "open", "on", "off" -> Command.BadgesCmd(open = true)
+            else -> Command.Usage("usage: badges [settings]")
         }
         else -> null
     }
@@ -647,6 +664,7 @@ class CommandRunner(
                     Result(listOf(echo) + status.map { (k, v) -> info(PromptText.fit("${k.padEnd(11)} $v")) } + info("'leds settings' edits"))
                 }
             }
+            is Command.BadgesCmd -> Result(listOf(echo) + runBadges(c.open))
             is Command.Timer -> when {
                 c.seconds == null ->
                     if (actions.showTimers()) Result(listOf(echo)) else Result(listOf(echo, error("timer: no clock app")))
@@ -938,6 +956,16 @@ class CommandRunner(
         }
     }
 
+    private fun runBadges(open: Boolean): List<OutputLine> {
+        val allowed = actions.badgesAllowed() ?: return listOf(error("badges: not on phone"))
+        if (open) {
+            return if (actions.openBadgeSettings()) emptyList() else listOf(error("badges: not on phone"))
+        }
+        if (allowed) return listOf(info("badges: on"), info("'badges settings' to"), info("turn them off"))
+        actions.openBadgeSettings()
+        return listOf(error("badges: allow"), info("notification access"), info("for this launcher"))
+    }
+
     private fun runCrash(clear: Boolean): List<OutputLine> {
         if (clear) {
             actions.clearCrash()
@@ -968,6 +996,7 @@ class CommandRunner(
             "weather    [refresh]",
             "sw         stopwatch",
             "leds       [settings]",
+            "badges     app counts",
             "wallpaper  [plain]",
             "hack       [target]",
             "sigview    radio info",
